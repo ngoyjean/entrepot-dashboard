@@ -487,7 +487,7 @@ textarea.code-h { width: 100%; resize: vertical; min-height: 160px; }
         <div style="flex:15;background:rgba(242,169,59,.3);display:grid;place-items:center" id="decT">Test 15 %</div>
       </div>
       <div class="btns">
-        <button class="btn" id="btnCollecte">Mode collecte ×30</button>
+        <button class="btn" id="btnCollecte">Mode collecte ×240</button>
         <button class="btn secondaire" id="btnNormal">Revenir au temps normal</button>
         <button class="btn secondaire" id="btnExport">Exporter le CSV</button>
         <button class="btn secondaire" id="btnImport">Importer un CSV</button>
@@ -975,11 +975,11 @@ function majDonnees() {
   $('nEch').textContent = n.toLocaleString('fr-FR');
   $('nHeures').textContent = `${echantillonsImportes ? 'CSV importé' : stats.size + ' h simulées'}`;
   $('barEch').style.width = Math.min(100, n / 50) + '%';
-  $('resteEch').textContent = n >= 5000 ? 'Objectif atteint' : `il manque ${Math.ceil((5000 - n) / 8)} h simulées (≈ ${Math.ceil((5000 - n) / 8 / 30)} min en mode collecte)`;
+  $('resteEch').textContent = n >= 5000 ? 'Objectif atteint' : `il manque ${Math.ceil((5000 - n) / 8)} h simulées (≈ ${Math.ceil((5000 - n) / 8 / 30)} min en mode collecte sur un PC lent)`;
   $('btnEntrainer').disabled = n < 200;
   const collecte = etat.quais && etat.quais.gemma === 'F2';
   $('puceCollecte').className = 'puce ' + (collecte ? 'ia' : 'neutre');
-  $('puceCollecte').textContent = collecte ? 'Collecte en cours ×30' : (stats.size ? `${stats.size} h en mémoire` : 'Aucune donnée');
+  $('puceCollecte').textContent = collecte ? 'Collecte en cours ×240' : (stats.size ? `${stats.size} h en mémoire` : 'Aucune donnée');
 }
 
 function ajouterStats(r) {
