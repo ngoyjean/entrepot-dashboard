@@ -507,7 +507,7 @@ textarea.code-h { width: 100%; resize: vertical; min-height: 160px; }
       <div class="sous-titre" style="margin-top:16px">Courbe d'apprentissage · 100 époques</div>
       <div class="graph" style="height:150px"><canvas id="gPerte"></canvas></div>
       <div class="btns"><button class="btn principal" id="btnEntrainer">Entraîner le modèle</button><button class="btn secondaire" id="btnModeleH" disabled>Télécharger modele.h</button></div>
-      <div class="statut-ia" id="statutIa">Entrées : sin(h), cos(h), week-end, promotion, ventes des 4 dernières heures, moyenne historique.</div>
+      <div class="statut-ia" id="statutIa">Entrées (15) : sin(h), cos(h), samedi, dimanche, promotion, ventes des 4 dernières heures, moyenne historique, référence (one-hot).</div>
     </div>
   </div>
 
@@ -947,6 +947,15 @@ function majHorloge(msg) {
 let stats = new Map((stockLocal('tdb.stats') || []).map(r => [r.ts, r]));
 let echantillonsImportes = null;
 
+// Entrées du modèle (identiques à entrees() de N3) : heure (sin, cos), samedi, dimanche, promotion,
+// ventes des 4 dernières heures, moyenne historique (par 4 h) et référence (one-hot, 8 entrées)
+const N_ENTREES = 15;
+const NOMS_ENTREES = ['sin_h', 'cos_h', 'samedi', 'dimanche', 'promo', 'ventes_4h', 'moy_4h', ...REFS.map(r => 'ref_' + r)];
+function entrees(r, heure, jour, promo, v4, moy4) {
+  return [Math.sin(2 * Math.PI * heure / 24), Math.cos(2 * Math.PI * heure / 24), jour === 5 ? 1 : 0, jour === 6 ? 1 : 0,
+          promo ? 1 : 0, v4, moy4, ...REFS.map((_, i) => i === r ? 1 : 0)];
+}
+
 function construireEchantillons() {
   if (echantillonsImportes) return echantillonsImportes;
   const L = [...stats.values()].sort((a, b) => a.ts - b.ts);
@@ -960,8 +969,7 @@ function construireEchantillons() {
       if (continu24) for (let j = 0; j < 24; j++) v24 += L[k - j].ventes[r];
       out.push({
         ts: L[k].ts, jour: L[k].jour, heure: L[k].heure, ref: REFS[r],
-        x: [Math.sin(2 * Math.PI * L[k].heure / 24), Math.cos(2 * Math.PI * L[k].heure / 24), L[k].jour >= 5 ? 1 : 0,
-            L[k].promo === REFS[r] ? 1 : 0, v4, L[k].moy[r] * 4],
+        x: entrees(r, L[k].heure, L[k].jour, L[k].promo === REFS[r], v4, L[k].moy[r] * 4),
         mm: continu24 ? v24 / 6 : L[k].moy[r] * 4,
         y: cible
       });
@@ -990,7 +998,7 @@ function ajouterStats(r) {
   majNoteDemande();
 }
 
-const enTeteCsv = 'ts,jour,heure,ref,sin_h,cos_h,week_end,promo,ventes_4h,moy_4h,mm_24h,cible_4h';
+const enTeteCsv = ['ts', 'jour', 'heure', 'ref', ...NOMS_ENTREES, 'mm_24h', 'cible_4h'].join(',');
 $('btnExport').onclick = () => {
   const e = construireEchantillons();
   if (!e.length) return toast('Aucun échantillon à exporter pour l\'instant', true);
@@ -1007,7 +1015,7 @@ $('fichierCsv').onchange = async ev => {
   if (lignes[0].trim() !== enTeteCsv) return toast('Format de CSV inattendu (en-tête différent)', true);
   echantillonsImportes = lignes.slice(1).map(l => {
     const c = l.split(',');
-    return { ts: +c[0], jour: +c[1], heure: +c[2], ref: c[3], x: c.slice(4, 10).map(Number), mm: +c[10], y: +c[11] };
+    return { ts: +c[0], jour: +c[1], heure: +c[2], ref: c[3], x: c.slice(4, 4 + N_ENTREES).map(Number), mm: +c[4 + N_ENTREES], y: +c[5 + N_ENTREES] };
   });
   majDonnees(); toast(`${echantillonsImportes.length} échantillons importés`);
 };
@@ -1030,7 +1038,7 @@ $('btnEntrainer').onclick = async () => {
   $('decA').textContent = `Apprentissage ${A.length}`; $('decV').textContent = `Validation ${Va.length}`; $('decT').textContent = `Test ${T.length}`;
 
   // normalisation (statistiques du seul jeu d'apprentissage)
-  const moy = [0, 1, 2, 3, 4, 5].map(i => A.reduce((s, e) => s + e.x[i], 0) / A.length);
+  const moy = [...Array(N_ENTREES).keys()].map(i => A.reduce((s, e) => s + e.x[i], 0) / A.length);
   const ecart = moy.map((m, i) => Math.sqrt(A.reduce((s, e) => s + (e.x[i] - m) ** 2, 0) / A.length) || 1);
   const yMoy = A.reduce((s, e) => s + e.y, 0) / A.length;
   const yEcart = Math.sqrt(A.reduce((s, e) => s + (e.y - yMoy) ** 2, 0) / A.length) || 1;
@@ -1038,21 +1046,28 @@ $('btnEntrainer').onclick = async () => {
   const Y = L => tf.tensor2d(L.map(e => [(e.y - yMoy) / yEcart]));
 
   const modele = tf.sequential();
-  modele.add(tf.layers.dense({ inputShape: [6], units: 12, activation: 'relu' }));
+  modele.add(tf.layers.dense({ inputShape: [N_ENTREES], units: 12, activation: 'relu' }));
   modele.add(tf.layers.dense({ units: 1 }));
-  modele.compile({ optimizer: tf.train.adam(0.01), loss: 'meanSquaredError' });
+  modele.compile({ optimizer: tf.train.adam(0.003), loss: 'meanSquaredError' });
 
   gPerte.data.labels = []; gPerte.data.datasets.forEach(d => d.data = []);
   const xA = X(A), yA = Y(A), xV = X(Va), yV = Y(Va), xT = X(T);
+  // on garde les poids de la meilleure époque sur le jeu de VALIDATION (contre le surapprentissage)
+  let meilleure = { perte: Infinity, epoque: 0, poids: null };
   await modele.fit(xA, yA, {
     epochs: 100, batchSize: 32, validationData: [xV, yV], shuffle: true,
     callbacks: { onEpochEnd: (ep, l) => {
       gPerte.data.labels.push(ep + 1);
       gPerte.data.datasets[0].data.push(l.loss); gPerte.data.datasets[1].data.push(l.val_loss);
       gPerte.update();
-      $('statutIa').textContent = `Époque ${ep + 1} / 100 · perte ${l.loss.toFixed(3)} · validation ${l.val_loss.toFixed(3)}`;
+      if (l.val_loss < meilleure.perte) {
+        if (meilleure.poids) meilleure.poids.forEach(t => t.dispose());
+        meilleure = { perte: l.val_loss, epoque: ep + 1, poids: modele.getWeights().map(t => t.clone()) };
+      }
+      $('statutIa').textContent = `Époque ${ep + 1} / 100 · perte ${l.loss.toFixed(3)} · validation ${l.val_loss.toFixed(3)} (meilleure : époque ${meilleure.epoque})`;
     } }
   });
+  modele.setWeights(meilleure.poids);
 
   // évaluation sur le jeu de test : modèle et moyenne mobile
   const pred = (await modele.predict(xT).array()).map(p => Math.max(0, p[0] * yEcart + yMoy));
@@ -1076,16 +1091,18 @@ $('btnEntrainer').onclick = async () => {
   const f = v => (+v).toFixed(6);
   const liste = a => '{ ' + a.map(f).join(', ') + ' }';
   modeleH = `// =====================================================================
-// modele.h - Réseau de neurones (MLP 6 -> 12 -> 1) exporté de TensorFlow.js
+// modele.h - Réseau de neurones (MLP ${N_ENTREES} -> 12 -> 1) exporté de TensorFlow.js
+// Entrées : ${NOMS_ENTREES.join(', ')}
 // Généré par le tableau de bord le ${new Date().toLocaleString('fr-FR')}
 // Jeu : ${E.length} échantillons (apprentissage ${A.length}, validation ${Va.length}, test ${T.length})
 // MAE test : modèle ${(totIa / T.length).toFixed(3)} · moyenne mobile ${(totMm / T.length).toFixed(3)}
+// Poids de l'époque ${meilleure.epoque} (meilleure perte de validation : ${meilleure.perte.toFixed(4)})
 // =====================================================================
 #pragma once
 
 const bool MODELE_ENTRAINE = true;
 
-const int N_IN = 6, N_H = 12;
+const int N_IN = ${N_ENTREES}, N_H = 12;
 const float X_MOY[N_IN]   = ${liste(moy)};
 const float X_ECART[N_IN] = ${liste(ecart)};
 const float W1[N_IN][N_H] = {
@@ -1112,7 +1129,7 @@ float predire(const float x[N_IN]) {
   $('codeH').value = modeleH;
   $('btnModeleH').disabled = false;
   $('puceModele').className = 'puce ok'; $('puceModele').textContent = 'Entraîné';
-  $('statutIa').textContent = `Terminé · MAE test ${(totIa / T.length).toFixed(2)} contre ${(totMm / T.length).toFixed(2)} pour la moyenne mobile (${gT >= 0 ? '−' : '+'}${Math.abs(gT)} %)`;
+  $('statutIa').textContent = `Terminé (poids de l'époque ${meilleure.epoque}) · MAE test ${(totIa / T.length).toFixed(2)} contre ${(totMm / T.length).toFixed(2)} pour la moyenne mobile (${gT >= 0 ? '−' : '+'}${Math.abs(gT)} %)`;
   [xA, yA, xV, yV, xT].forEach(t => t.dispose());
   $('btnEntrainer').disabled = false;
 };
