@@ -12,310 +12,322 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <style>
-/* =====================================================================
-   Palette « salle de contrôle »
-   - Fonds bleu nuit en 3 niveaux (fond, panneau, panneau surélevé) : longue
-     lecture sans fatigue, contraste AA sur tous les textes.
-   - Couleurs d'état normalisées (vocabulaire de la supervision industrielle,
-     ISA-101) : vert = normal/en marche, ambre = attente/attention,
-     rouge = alarme, cyan = information/mouvement, violet = IA.
-   - 8 couleurs de références, équilibrées en luminance pour se distinguer
-     entre elles sans jamais ressembler à une couleur d'état.
-   ===================================================================== */
 :root {
-  --fond: #0A1020;
-  --panneau: #0F1830;
-  --panneau-2: #14203D;
-  --bordure: #1F2C4A;
-  --bordure-forte: #2B3C62;
-  --texte: #E7ECF6;
-  --texte-2: #A7B3CC;
-  --texte-3: #6E7C99;
-
-  --ok: #2FBF71;        --ok-fond: rgba(47,191,113,.12);
-  --attente: #F2A93B;   --attente-fond: rgba(242,169,59,.12);
-  --alarme: #F0524F;    --alarme-fond: rgba(240,82,79,.12);
-  --info: #3CB6E3;      --info-fond: rgba(60,182,227,.12);
-  --ia: #9B8CFF;        --ia-fond: rgba(155,140,255,.14);
-
+  --fond: #0A1020; --panneau: #0F1830; --panneau-2: #14203D; --bordure: #1F2C4A; --bordure-forte: #2B3C62;
+  --texte: #E7ECF6; --texte-2: #A7B3CC; --texte-3: #6E7C99;
+  --ok: #2FBF71; --ok-fond: rgba(47,191,113,.12);
+  --attente: #F2A93B; --attente-fond: rgba(242,169,59,.12);
+  --alarme: #F0524F; --alarme-fond: rgba(240,82,79,.13);
+  --info: #3CB6E3; --info-fond: rgba(60,182,227,.12);
+  --ia: #9B8CFF; --ia-fond: rgba(155,140,255,.14);
   --ref-A: #5B8DEF; --ref-B: #E8894A; --ref-C: #D9607A; --ref-D: #4FB3A9;
   --ref-E: #8DC26F; --ref-F: #E3C75B; --ref-G: #B07CD1; --ref-H: #6FA7C9;
-
-  --rayon: 10px;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  font-family: 'IBM Plex Sans', system-ui, sans-serif;
-  background: var(--fond); color: var(--texte);
-  font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased;
-}
-.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--texte); font-family: 'IBM Plex Sans', system-ui, sans-serif; }
+.carte { background: var(--panneau); border: 1px solid var(--bordure); border-radius: 12px; padding: 22px 24px 24px; }
 
-/* ---------- Barre supérieure ---------- */
-.barre {
-  position: sticky; top: 0; z-index: 10;
-  display: flex; align-items: center; gap: 24px;
-  height: 64px; padding: 0 28px;
-  background: rgba(10,16,32,.92); backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--bordure);
-}
-.marque { display: flex; align-items: center; gap: 12px; }
-.marque-logo {
-  width: 34px; height: 34px; border-radius: 8px;
-  background: linear-gradient(135deg, #2D5BD3, #3CB6E3);
-  display: grid; place-items: center;
-}
-.marque h1 { font-size: 15px; font-weight: 600; letter-spacing: .2px; }
-.marque small { display: block; font-size: 11.5px; color: var(--texte-3); font-weight: 500; letter-spacing: .4px; text-transform: uppercase; }
-.onglets { display: flex; gap: 4px; margin-left: 12px; background: var(--panneau); border: 1px solid var(--bordure); border-radius: 9px; padding: 3px; }
-.onglet {
-  border: 0; background: transparent; color: var(--texte-2);
-  font: 500 13px 'IBM Plex Sans'; padding: 7px 14px; border-radius: 6px; cursor: pointer;
-}
+/* --- en-tête : titre + phrase-résumé --- */
+.tete { display: flex; align-items: flex-start; gap: 18px; }
+.tete h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .2px; }
+.tete .sous { color: var(--texte-2); font-size: 13.5px; margin-top: 3px; }
+.remplissage { margin-left: auto; text-align: right; min-width: 260px; }
+.remplissage .chiffres { font-size: 14px; color: var(--texte-2); }
+.remplissage .chiffres b { color: var(--texte); font-size: 20px; font-weight: 700; }
+.jauge { height: 8px; background: var(--panneau-2); border-radius: 6px; margin-top: 7px; overflow: hidden; }
+.jauge span { display: block; height: 100%; width: 80%; background: linear-gradient(90deg, var(--info), #5fd0f5); border-radius: 6px; }
+
+/* --- bandeau « à surveiller » --- */
+.alertes { margin: 18px 0 20px; display: grid; gap: 8px; }
+.alerte { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 9px; font-size: 14.5px; }
+.alerte.rouge { background: var(--alarme-fond); border: 1px solid rgba(240,82,79,.35); }
+.alerte.orange { background: var(--attente-fond); border: 1px solid rgba(242,169,59,.3); }
+.alerte .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; flex: none; }
+.alerte.rouge .ico { background: var(--alarme); color: #fff; }
+.alerte.orange .ico { background: var(--attente); color: #1a1205; }
+.alerte b { font-weight: 600; }
+.alerte .quoi-faire { margin-left: auto; color: var(--texte-2); font-size: 13px; }
+
+/* --- corps : rayonnage + stock par produit --- */
+.corps { display: grid; grid-template-columns: 1fr 330px; gap: 26px; }
+
+.rayon { display: grid; grid-template-columns: 170px 58px 1fr; gap: 0 12px; }
+.quais { display: grid; grid-template-rows: repeat(4, 1fr); gap: 10px; padding-top: 30px; }
+.quai { border-radius: 9px; padding: 10px 12px; font-size: 13px; border: 1px solid var(--bordure); background: var(--panneau-2); display: flex; flex-direction: column; justify-content: center; }
+.quai .nom { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+.quai .etat { color: var(--texte-2); margin-top: 3px; line-height: 1.3; }
+.pastille { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.quai.libre .pastille { background: var(--ok); }
+.quai.attente { border-color: rgba(242,169,59,.45); background: var(--attente-fond); }
+.quai.attente .pastille { background: var(--attente); }
+.quai.bloque { border-color: rgba(240,82,79,.55); background: var(--alarme-fond); }
+.quai.bloque .pastille { background: var(--alarme); }
+.quai.bloque .etat { color: #ffb4b2; }
+.quai.entree { border-style: dashed; }
+.quai.entree .pastille { background: var(--info); }
+
+/* transtockeur : rail vertical entre quais et rayonnage */
+.rail { position: relative; padding-top: 30px; }
+.rail .barre { position: absolute; left: 50%; top: 30px; bottom: 0; width: 4px; transform: translateX(-50%); background: var(--bordure-forte); border-radius: 2px; }
+.robot { position: absolute; left: 50%; transform: translateX(-50%); width: 46px; height: 40px; border-radius: 8px; background: var(--info); color: #04121a; display: grid; place-items: center; font-weight: 700; font-size: 11px; box-shadow: 0 0 0 5px rgba(60,182,227,.18); bottom: 8%; }
+.robot-legende { position: absolute; left: -2px; bottom: -32px; width: 230px; font-size: 12px; color: var(--info); }
+
+.grille-tete { display: grid; grid-template-columns: 58px repeat(5, 1fr); gap: 8px; height: 30px; align-items: center; font-size: 12px; color: var(--texte-3); }
+.grille-tete .fleche { grid-column: 2 / span 5; display: flex; justify-content: space-between; }
+.grille { display: grid; grid-template-columns: 58px repeat(5, 1fr); grid-template-rows: repeat(4, 74px); gap: 8px; }
+.niveau { font-size: 12px; color: var(--texte-3); display: flex; flex-direction: column; justify-content: center; text-align: right; padding-right: 4px; line-height: 1.25; }
+.niveau b { color: var(--texte-2); font-weight: 600; }
+.case { border-radius: 8px; padding: 9px 10px; background: var(--panneau-2); border: 1px solid var(--bordure); border-left: 5px solid var(--c); display: flex; flex-direction: column; justify-content: space-between; }
+.case .produit { font-weight: 600; font-size: 14.5px; }
+.case .poids { font-family: var(--mono); font-size: 11.5px; color: var(--texte-3); }
+.case.vide { border: 1.5px dashed var(--bordure-forte); background: transparent; align-items: center; justify-content: center; color: var(--texte-3); font-size: 13px; }
+.case.ia { box-shadow: 0 0 0 2px var(--ia); }
+.case .badge-ia { font-size: 10.5px; color: var(--ia); font-weight: 600; }
+
+/* stock par produit */
+.stock h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.stock .aide { font-size: 12.5px; color: var(--texte-3); margin-bottom: 12px; line-height: 1.4; }
+.ligne { display: grid; grid-template-columns: 112px 1fr 64px; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--bordure); font-size: 14px; }
+.ligne:last-child { border-bottom: 0; }
+.ligne .nom { display: flex; align-items: center; gap: 8px; }
+.ligne .nom i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.barres { position: relative; height: 10px; background: var(--panneau-2); border-radius: 5px; }
+.barres .stockb { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); border-radius: 5px; }
+.barres .prevu { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ia); border-radius: 1px; }
+.ligne .nb { text-align: right; font-family: var(--mono); font-size: 13px; color: var(--texte-2); }
+.ligne .nb b { color: var(--texte); font-size: 15px; }
+.ligne.manque .nom { color: #ffb4b2; font-weight: 600; }
+.ligne.manque .nb b { color: var(--alarme); }
+.legende-stock { display: flex; gap: 16px; font-size: 12px; color: var(--texte-3); margin-top: 10px; }
+.legende-stock span { display: flex; align-items: center; gap: 6px; }
+.legende-stock .l1 { width: 16px; height: 8px; border-radius: 4px; background: var(--texte-3); }
+.legende-stock .l2 { width: 2px; height: 14px; background: var(--ia); }
+
+/* compteurs en clair */
+.compteurs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 46px; }
+.cpt { background: var(--panneau-2); border: 1px solid var(--bordure); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+.cpt .val { font-size: 24px; font-weight: 700; min-width: 46px; }
+.cpt .txt { font-size: 13px; color: var(--texte-2); line-height: 1.35; }
+.cpt .txt b { color: var(--texte); font-weight: 600; display: block; font-size: 13.5px; }
+.cpt.ok .val { color: var(--ok); }
+.cpt.ia .val { color: var(--ia); }
+
+main { max-width: 1440px; margin: 0 auto; padding: 18px 26px 40px; }
+h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.c-tete { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.mode { margin-left: auto; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; }
+.mode.ok { background: var(--ok-fond); color: var(--ok); }
+.mode.ko { background: var(--alarme-fond); color: var(--alarme); }
+.vert { color: var(--ok); } .rouge { color: var(--alarme); } .violet { color: var(--ia); }
+
+/* en-tête */
+.entete { display: flex; align-items: center; gap: 22px; height: 68px; padding: 0 26px; border-bottom: 1px solid var(--bordure); background: rgba(10,16,32,.95); }
+.marque { display: flex; align-items: center; gap: 11px; }
+.marque .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #3CB6E3, #2b6fd6); display: grid; place-items: center; font-size: 18px; }
+.marque b { display: block; font-size: 15px; } .marque small { color: var(--texte-3); font-size: 12px; }
+.onglets { display: flex; gap: 4px; background: var(--panneau); border: 1px solid var(--bordure); border-radius: 9px; padding: 3px; margin-left: 10px; }
+.onglet { padding: 7px 14px; border-radius: 6px; font-size: 13px; color: var(--texte-2); }
 .onglet.actif { background: var(--panneau-2); color: var(--texte); box-shadow: inset 0 0 0 1px var(--bordure-forte); }
 .espace { flex: 1; }
-.horloge { text-align: right; }
-.horloge .heure { font-family: var(--mono); font-size: 20px; font-weight: 600; letter-spacing: .5px; }
-.horloge small { display: block; font-size: 11px; color: var(--texte-3); }
 .postes { display: flex; gap: 8px; }
-.poste {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 12px; border-radius: 8px;
-  background: var(--panneau); border: 1px solid var(--bordure);
-  font-size: 12.5px; font-weight: 500;
-}
-.poste .nom { color: var(--texte-2); }
-.led { width: 8px; height: 8px; border-radius: 50%; }
-.led.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-fond); }
-.led.off { background: var(--alarme); box-shadow: 0 0 0 3px var(--alarme-fond); }
-.broker { display: flex; align-items: center; gap: 10px; padding-left: 16px; border-left: 1px solid var(--bordure); font-size: 12.5px; color: var(--texte-2); }
-.avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--panneau-2); border: 1px solid var(--bordure-forte); display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--texte-2); }
+.poste { display: flex; align-items: center; gap: 9px; padding: 6px 12px; border-radius: 9px; background: var(--panneau); border: 1px solid var(--bordure); }
+.poste b { display: block; font-size: 12.5px; } .poste small { color: var(--ok); font-size: 11.5px; }
+.led { width: 9px; height: 9px; border-radius: 50%; } .led.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-fond); }
+.horloge { text-align: right; } .horloge b { display: block; font-family: var(--mono); font-size: 17px; } .horloge small { color: var(--texte-3); font-size: 11.5px; }
 
-/* ---------- Mise en page ---------- */
-main { max-width: 1520px; margin: 0 auto; padding: 22px 28px 40px; }
+/* phrase-résumé */
+.resume { display: flex; align-items: center; gap: 14px; background: var(--panneau); border: 1px solid var(--bordure); border-radius: 11px; padding: 13px 16px; margin-bottom: 16px; font-size: 15px; color: var(--texte-2); }
+.resume b { color: var(--texte); }
+.etat-global { font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 20px; flex: none; }
+.etat-global.attention { background: var(--attente-fond); color: var(--attente); }
+.etat-global.ok { background: var(--ok-fond); color: var(--ok); }
+
+/* indicateurs */
+.kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--panneau); border: 1px solid var(--bordure); border-radius: 11px; padding: 14px 15px; }
+.kpi.ia { border-color: rgba(155,140,255,.4); }
+.k-titre { font-size: 13px; color: var(--texte-2); min-height: 34px; line-height: 1.3; }
+.k-val { font-size: 27px; font-weight: 700; margin: 4px 0 3px; } .k-val small { font-size: 14px; color: var(--texte-3); font-weight: 500; }
+.k-aide { font-size: 12.5px; color: var(--texte-3); }
+
+/* ligne 2 */
+.ligne-2 { display: grid; grid-template-columns: 1fr 390px; gap: 16px; margin-bottom: 16px; align-items: start; }
+.robot-carte { padding: 20px; }
+.maintenant { background: var(--panneau-2); border: 1px solid var(--bordure-forte); border-radius: 10px; padding: 14px; }
+.m-titre { font-size: 12px; color: var(--info); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.m-phrase { font-size: 16.5px; margin: 6px 0 4px; line-height: 1.35; }
+.m-detail { font-size: 12.5px; color: var(--texte-3); }
+.etapes4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; }
+.etapes4 .e { font-size: 11.5px; color: var(--texte-3); text-align: center; border-top: 4px solid var(--bordure-forte); padding-top: 7px; }
+.etapes4 .e i { display: block; font-style: normal; font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.etapes4 .fait { border-color: var(--ok); color: var(--texte-2); } .etapes4 .fait i { color: var(--ok); }
+.etapes4 .encours { border-color: var(--info); color: var(--texte); font-weight: 600; } .etapes4 .encours i { color: var(--info); }
+.grafcet { font-size: 11px; color: var(--texte-3); margin-top: 10px; font-family: var(--mono); }
+.s-titre { font-size: 13px; font-weight: 600; margin: 18px 0 8px; } .s-titre span { color: var(--texte-3); font-weight: 500; }
+.afaire { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+.afaire li { display: grid; grid-template-columns: 62px 1fr; gap: 2px 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--bordure); font-size: 14px; }
+.afaire li small { grid-column: 2; color: var(--texte-3); font-size: 12px; }
+.tag { grid-row: span 2; font-size: 11.5px; font-weight: 600; text-align: center; padding: 4px 0; border-radius: 6px; }
+.tag.ranger { background: var(--attente-fond); color: var(--attente); }
+.tag.livrer { background: var(--info-fond); color: var(--info); }
+.tag.ia { background: var(--ia-fond); color: var(--ia); }
+
+/* ligne 3 */
+.ligne-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; align-items: start; }
+.compteurs4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.compteurs4 div { background: var(--panneau-2); border-radius: 9px; padding: 10px; font-size: 12px; color: var(--texte-3); line-height: 1.3; }
+.compteurs4 b { display: block; font-size: 21px; color: var(--texte); margin-bottom: 2px; }
+.compteurs4 .r b { color: var(--alarme); }
+.colis { display: grid; grid-template-columns: 12px 1fr auto 44px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--bordure); font-size: 14px; }
+.colis .pt { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.colis .nom small { display: block; color: #ffb4b2; font-size: 12px; }
+.colis .h { font-family: var(--mono); font-size: 12px; color: var(--texte-3); text-align: right; }
+.dest { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
+.dest.ok { background: var(--ok-fond); color: var(--ok); } .dest.ko { background: var(--alarme-fond); color: var(--alarme); } .dest.direct { background: var(--info-fond); color: var(--info); }
+.colis.refuse { background: rgba(240,82,79,.05); }
+
+.leg { display: flex; gap: 16px; font-size: 12px; color: var(--texte-2); margin: 4px 0 10px; }
+.leg span { display: flex; align-items: center; gap: 6px; } .leg i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+.barres-v { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; height: 170px; align-items: end; border-bottom: 1px solid var(--bordure-forte); padding-bottom: 0; }
+.bv { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; position: relative; }
+.bv .paire { display: flex; gap: 3px; align-items: flex-end; height: 100%; width: 100%; justify-content: center; }
+.bv .paire span { width: 38%; border-radius: 4px 4px 0 0; }
+.bv .a { background: var(--ia); } .bv .b { background: #4a5878; }
+.bv b { position: absolute; bottom: -22px; font-size: 11.5px; font-weight: 500; color: var(--texte-2); }
+.bv em { position: absolute; top: -2px; font-size: 10px; font-style: normal; color: var(--attente); font-weight: 600; }
+.explic { margin-top: 32px; font-size: 13.5px; color: var(--texte-2); display: grid; gap: 7px; line-height: 1.4; }
+
+.evt { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--bordure); }
+.evt i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px; }
+.evt b { font-size: 14px; font-weight: 600; } .evt small { display: block; color: var(--texte-3); font-size: 12px; }
+.evt span { font-family: var(--mono); font-size: 12px; color: var(--texte-3); }
+.evt.rouge i { background: var(--alarme); color: #fff; } .evt.orange i { background: var(--attente); color: #1a1205; }
+.evt.violet i { background: var(--ia); color: #120d2b; } .evt.gris i { background: var(--panneau-2); color: var(--texte-2); }
+
+/* page IA */
+.separateur { margin: 34px 0 16px; padding-top: 18px; border-top: 2px dashed var(--bordure-forte); color: var(--texte-3); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+.ia-ligne { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+.grand { font-size: 32px; font-weight: 700; } .grand small { font-size: 15px; color: var(--texte-3); font-weight: 500; }
+.jauge2 { height: 8px; background: var(--panneau-2); border-radius: 5px; margin: 8px 0; overflow: hidden; } .jauge2 span { display: block; height: 100%; background: var(--ok); }
+.aide2 { font-size: 12.5px; color: var(--texte-3); line-height: 1.4; margin: 6px 0; }
+.decoupe { display: flex; gap: 4px; margin: 14px 0 6px; }
+.decoupe div { background: var(--panneau-2); border-radius: 7px; padding: 8px; font-size: 11.5px; color: var(--texte-3); }
+.decoupe div:first-child { border-top: 3px solid var(--info); } .decoupe div:nth-child(2) { border-top: 3px solid var(--ia); } .decoupe div:nth-child(3) { border-top: 3px solid var(--attente); }
+.decoupe b { display: block; color: var(--texte); font-size: 15px; }
+.boutons { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.btn { font-size: 13px; padding: 8px 13px; border-radius: 8px; background: var(--panneau-2); border: 1px solid var(--bordure-forte); }
+.btn.principal { background: var(--info); color: #04121a; font-weight: 600; border-color: var(--info); }
+.schema { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.couche { flex: 1; background: var(--panneau-2); border-radius: 9px; padding: 10px; text-align: center; font-size: 12px; color: var(--texte-2); }
+.couche b { display: block; font-size: 22px; color: var(--texte); } .couche small { display: block; color: var(--texte-3); font-size: 11px; margin-top: 3px; line-height: 1.3; }
+.couche.sortie { box-shadow: inset 0 0 0 1px var(--ia); } .fl { color: var(--texte-3); }
+.courbe { height: 90px; background: var(--panneau-2); border-radius: 8px; padding: 6px; } .courbe svg { width: 100%; height: 100%; }
+.comp { display: grid; grid-template-columns: 88px 1fr 52px; gap: 10px; align-items: center; font-size: 13.5px; padding: 5px 0; }
+.comp div { display: grid; gap: 3px; } .comp i { display: block; height: 7px; border-radius: 4px; }
+.comp .mm { background: #4a5878; } .comp .iab { background: var(--ia); }
+.comp b { text-align: right; color: var(--ok); font-size: 13px; }
+.comp.total { border-top: 1px solid var(--bordure-forte); margin-top: 4px; padding-top: 9px; font-weight: 600; }
+.effet { padding: 20px 22px; }
+.tab-effet { display: grid; gap: 0; margin-bottom: 8px; }
+.te-tete, .te { display: grid; grid-template-columns: 1.4fr 1fr 1.3fr 1fr; gap: 12px; align-items: center; padding: 11px 12px; }
+.te-tete { font-size: 12.5px; color: var(--texte-3); border-bottom: 1px solid var(--bordure-forte); }
+.te { border-bottom: 1px solid var(--bordure); font-size: 15px; font-family: var(--mono); }
+.te > span:first-child { font-family: 'IBM Plex Sans'; } .te small { display: block; color: var(--texte-3); font-size: 12px; }
+.te em { font-style: normal; font-size: 12.5px; margin-left: 6px; }
+.te.ia { background: var(--ia-fond); border-radius: 9px; border-bottom: 0; }
+
+.pleine { margin-bottom: 16px; }
+.deux-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; align-items: start; }
+.te span:first-child, .te span:first-child * { font-family: 'IBM Plex Sans', sans-serif; }
+.robot-carte .maintenant { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
+.robot-carte .maintenant .m-titre, .robot-carte .maintenant .m-phrase, .robot-carte .maintenant .m-detail { grid-column: 1; }
+.robot-carte .maintenant .etapes4 { grid-column: 2; grid-row: 1 / span 3; margin-top: 4px; align-self: center; }
+.robot-carte .maintenant .grafcet { grid-column: 1 / span 2; }
+
+/* ---------- intégration ---------- */
 .vue { display: none; } .vue.active { display: block; }
-.grille { display: grid; gap: 16px; }
-.g-kpi { grid-template-columns: repeat(6, 1fr); margin-bottom: 16px; }
-.g-centre { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); margin-bottom: 16px; }
-.g-bas { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .95fr); }
-.carte {
-  background: var(--panneau); border: 1px solid var(--bordure); border-radius: var(--rayon);
-  padding: 18px 20px;
-}
-.carte-tete { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.carte-tete h2 { font-size: 13px; font-weight: 600; letter-spacing: .3px; text-transform: uppercase; color: var(--texte-2); }
-.carte-tete .source { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--texte-3); }
-.puce { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 5px; letter-spacing: .3px; }
-.puce.ok { color: var(--ok); background: var(--ok-fond); }
-.puce.attente { color: var(--attente); background: var(--attente-fond); }
-.puce.alarme { color: var(--alarme); background: var(--alarme-fond); }
-.puce.info { color: var(--info); background: var(--info-fond); }
-.puce.ia { color: var(--ia); background: var(--ia-fond); }
-.puce.neutre { color: var(--texte-2); background: var(--panneau-2); }
-
-/* ---------- Indicateurs ---------- */
-.kpi { padding: 16px 18px; position: relative; overflow: hidden; }
-.kpi .libelle { font-size: 12px; color: var(--texte-2); font-weight: 500; }
-.kpi .valeur { font-family: var(--mono); font-size: 28px; font-weight: 600; margin-top: 6px; letter-spacing: -.5px; }
-.kpi .valeur small { font-size: 14px; color: var(--texte-3); font-weight: 500; margin-left: 2px; }
-.kpi .tendance { font-size: 12px; margin-top: 4px; color: var(--texte-3); }
-.kpi .tendance b { font-weight: 600; }
-.kpi .tendance .monte { color: var(--ok); } .kpi .tendance .baisse { color: var(--ok); }
-.kpi .poste-src { position: absolute; top: 14px; right: 16px; font-family: var(--mono); font-size: 10.5px; color: var(--texte-3); }
-.kpi canvas { position: absolute; left: 0; right: 0; bottom: 0; height: 34px !important; width: 100% !important; opacity: .9; }
-.jauge { height: 6px; border-radius: 3px; background: var(--panneau-2); margin-top: 12px; overflow: hidden; }
-.jauge span { display: block; height: 100%; border-radius: 3px; background: var(--info); }
-
-/* ---------- Rayonnage ---------- */
-.synoptique { display: grid; grid-template-columns: 1fr 210px; gap: 18px; }
-.rack-svg { width: 100%; height: auto; display: block; }
-.legende-refs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
-.ref-ligne { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--texte-2); }
-.ref-ligne i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
-.ref-ligne b { color: var(--texte); font-weight: 600; width: 12px; }
-.ref-ligne span.n { margin-left: auto; font-family: var(--mono); color: var(--texte-3); font-size: 12px; }
-.sous-titre { font-size: 11.5px; color: var(--texte-3); text-transform: uppercase; letter-spacing: .5px; font-weight: 600; margin: 16px 0 8px; }
-.sous-titre:first-child { margin-top: 0; }
-.etat-rack { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mini { background: var(--panneau-2); border-radius: 8px; padding: 9px 11px; }
-.mini .l { font-size: 11px; color: var(--texte-3); }
-.mini .v { font-family: var(--mono); font-size: 17px; font-weight: 600; margin-top: 2px; }
-
-/* ---------- Transtockeur ---------- */
-.mode { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 9px; background: var(--panneau-2); margin-bottom: 14px; }
-.mode .code { font-family: var(--mono); font-size: 22px; font-weight: 600; color: var(--ok); width: 44px; }
-.mode .txt b { display: block; font-size: 14px; }
-.mode .txt span { font-size: 12px; color: var(--texte-3); }
-.etapes { display: flex; gap: 3px; margin: 4px 0 6px; }
-.etapes i { flex: 1; height: 6px; border-radius: 2px; background: var(--bordure-forte); }
-.etapes i.fait { background: var(--info); opacity: .45; }
-.etapes i.encours { background: var(--info); }
-.etapes-leg { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--texte-3); }
-.mission {
-  margin-top: 14px; border: 1px solid var(--bordure-forte); border-radius: 9px; padding: 13px 14px;
-  background: linear-gradient(180deg, rgba(60,182,227,.06), transparent);
-}
-.mission .haut { display: flex; align-items: center; gap: 8px; }
-.mission .trajet { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-family: var(--mono); font-size: 15px; font-weight: 600; }
-.mission .trajet .fl { color: var(--texte-3); }
-.mission .meta { font-size: 12px; color: var(--texte-3); margin-top: 6px; }
-.file { margin-top: 6px; }
-.file-ligne { display: grid; grid-template-columns: 22px 92px 1fr auto; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--bordure); font-size: 12.5px; }
-.file-ligne:last-child { border-bottom: 0; }
-.file-ligne .rang { font-family: var(--mono); color: var(--texte-3); font-size: 11.5px; }
-.file-ligne .tr { font-family: var(--mono); color: var(--texte-2); }
-.file-ligne .age { font-family: var(--mono); color: var(--texte-3); font-size: 11.5px; }
-.pastille { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; font-family: var(--mono); font-weight: 600; font-size: 12px; color: #0A1020; }
-
-/* ---------- Quais et alarmes ---------- */
-.quais { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
-.quai { border-radius: 9px; padding: 12px; background: var(--panneau-2); border: 1px solid var(--bordure); position: relative; }
-.quai .n { font-size: 11.5px; color: var(--texte-3); font-weight: 600; }
-.quai .e { font-size: 14px; font-weight: 600; margin-top: 6px; }
-.quai .c { font-family: var(--mono); font-size: 11.5px; color: var(--texte-3); margin-top: 2px; }
-.quai::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; }
-.quai.attente::before { background: var(--attente); } .quai.attente .e { color: var(--attente); }
-.quai.livre::before { background: var(--ok); } .quai.livre .e { color: var(--ok); }
-.quai.retard::before { background: var(--alarme); } .quai.retard .e { color: var(--alarme); }
-.alarme { display: grid; grid-template-columns: 8px 1fr auto; gap: 10px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--bordure); }
-.alarme:last-child { border-bottom: 0; }
-.alarme .pt { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; }
-.alarme .msg { font-size: 12.5px; }
-.alarme .msg small { display: block; color: var(--texte-3); font-size: 11.5px; }
-.alarme .h { font-family: var(--mono); font-size: 11.5px; color: var(--texte-3); }
-
-/* ---------- Réception ---------- */
-.colis { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.colis th { text-align: left; font-size: 11px; font-weight: 600; color: var(--texte-3); text-transform: uppercase; letter-spacing: .4px; padding: 0 8px 8px; border-bottom: 1px solid var(--bordure); }
-.colis td { padding: 8px; border-bottom: 1px solid var(--bordure); }
-.colis td.m { font-family: var(--mono); color: var(--texte-2); }
-.colis tr:last-child td { border-bottom: 0; }
-.compteurs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
-
-/* ---------- Graphiques ---------- */
-.graph { position: relative; height: 210px; }
-.legende { display: flex; gap: 14px; font-size: 12px; color: var(--texte-2); margin-left: auto; }
-.legende span { display: flex; align-items: center; gap: 6px; }
-.legende i { width: 10px; height: 10px; border-radius: 2px; }
-.legende i.trait { height: 2px; width: 14px; border-radius: 1px; }
-
-/* ---------- Vue Données & IA ---------- */
-.g-ia { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 16px; }
-.g-ia3 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-.progression { height: 10px; border-radius: 5px; background: var(--panneau-2); overflow: hidden; margin: 10px 0 6px; }
-.progression span { display: block; height: 100%; background: linear-gradient(90deg, var(--ia), #B9AEFF); border-radius: 5px; }
-.btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-.btn {
-  font: 500 13px 'IBM Plex Sans'; padding: 9px 14px; border-radius: 8px; cursor: pointer;
-  border: 1px solid var(--bordure-forte); background: var(--panneau-2); color: var(--texte);
-  display: inline-flex; align-items: center; gap: 8px;
-}
-.btn.principal { background: var(--ia); border-color: var(--ia); color: #120E2E; font-weight: 600; }
+button { font: inherit; color: inherit; }
+.onglet { border: 0; background: transparent; cursor: pointer; }
+.vide { color: var(--texte-3); font-size: 13px; padding: 10px 0; }
+.poste small { color: var(--texte-3); }
+.poste.online small { color: var(--ok); } .poste.offline small { color: var(--alarme); }
+.led { background: var(--texte-3); }
+.led.off { background: var(--alarme); box-shadow: 0 0 0 3px var(--alarme-fond); }
+.broker { display: flex; align-items: center; gap: 10px; padding-left: 14px; border-left: 1px solid var(--bordure); font-size: 12.5px; }
+.broker small { color: var(--texte-3); font-family: var(--mono); font-size: 11px; }
+.etat-co { color: var(--texte); } .etat-co.ko { color: var(--alarme); } .etat-co.att { color: var(--attente); }
+.avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--panneau-2); border: 1px solid var(--bordure-forte); display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--texte-2); cursor: pointer; }
+.etat-global { background: var(--panneau-2); color: var(--texte-2); }
+.etat-global.alarme { background: var(--alarme-fond); color: var(--alarme); }
+.mode { background: var(--panneau-2); color: var(--texte-2); }
+.mode.attente { background: var(--attente-fond); color: var(--attente); }
+.mode.ia { background: var(--ia-fond); color: var(--ia); }
+.mode.info { background: var(--info-fond); color: var(--info); }
+.pleine { margin-bottom: 16px; }
+.alertes:empty { display: none; }
+.robot { transition: top .5s linear, bottom .5s linear; }
+.robot.defaut { background: var(--alarme); color: #fff; }
+.robot-phrase { font-size: 12.5px; color: var(--info); margin: 12px 0 0 182px; min-height: 18px; }
+.case.robot-ici { outline: 2px solid var(--info); outline-offset: 2px; }
+.case.suspecte { border-color: var(--attente); color: var(--attente); }
+.afaire li.vide { display: block; color: var(--texte-3); font-size: 13px; }
+.tag.verif { background: var(--panneau-2); color: var(--texte-2); }
+.afaire li small.rouge { color: #ffb4b2; }
+.graph-prev { height: 200px; position: relative; }
+.courbe { position: relative; }
+.btn { font: 500 13px 'IBM Plex Sans'; padding: 8px 13px; border-radius: 8px; cursor: pointer; border: 1px solid var(--bordure-forte); background: var(--panneau-2); color: var(--texte); }
+.btn.principal { background: var(--info); color: #04121a; font-weight: 600; border-color: var(--info); }
 .btn.secondaire { background: transparent; }
-.tab { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tab th { text-align: right; font-size: 11px; font-weight: 600; color: var(--texte-3); text-transform: uppercase; letter-spacing: .4px; padding: 0 10px 8px; border-bottom: 1px solid var(--bordure); }
-.tab th:first-child, .tab td:first-child { text-align: left; }
-.tab td { padding: 9px 10px; border-bottom: 1px solid var(--bordure); text-align: right; font-family: var(--mono); }
-.tab td:first-child { font-family: 'IBM Plex Sans'; }
-.tab tr:last-child td { border-bottom: 0; }
-.tab tr.total td { font-weight: 600; border-top: 1px solid var(--bordure-forte); }
-.gain { color: var(--ok); font-weight: 600; }
-.code-h {
-  background: #070C18; border: 1px solid var(--bordure); border-radius: 8px; padding: 14px;
-  font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: #B9C6E0; white-space: pre; overflow: auto; max-height: 220px;
-}
-.code-h .c { color: var(--texte-3); } .code-h .k { color: var(--ia); } .code-h .n { color: var(--attente); }
-.archi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
-.couche { background: var(--panneau-2); border-radius: 8px; padding: 10px; text-align: center; }
-.couche b { display: block; font-family: var(--mono); font-size: 18px; }
-.couche span { font-size: 11px; color: var(--texte-3); }
-.cmd-groupe { margin-top: 14px; }
-.cmd-groupe .t { font-size: 12px; color: var(--texte-2); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
-.segment { display: inline-flex; background: var(--panneau-2); border: 1px solid var(--bordure); border-radius: 8px; padding: 3px; gap: 2px; }
-.segment button { border: 0; background: transparent; color: var(--texte-2); font: 500 12.5px 'IBM Plex Sans'; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-.segment button.on { background: var(--panneau); color: var(--texte); box-shadow: inset 0 0 0 1px var(--bordure-forte); }
-.note { font-size: 12px; color: var(--texte-3); margin-top: 12px; display: flex; gap: 8px; }
-
-@media (max-width: 1360px) {
-  .poste .lib, .horloge small, .broker > div:first-child { display: none; }
-  .barre { gap: 14px; padding: 0 18px; }
-}
-@media (max-width: 1000px) {
-  .marque > div:last-child { display: none; }
-  .poste { padding: 6px 9px; }
-}
-@media (max-width: 1200px) {
-  .g-kpi { grid-template-columns: repeat(3, 1fr); }
-  .g-centre, .g-bas, .g-ia, .g-ia3 { grid-template-columns: 1fr; }
-}
-
-/* ---------- Ajouts de la version connectée ---------- */
-.vide { color: var(--texte-3); font-size: 12.5px; padding: 14px 0; text-align: center; }
+.btn.on { box-shadow: inset 0 0 0 2px var(--ia); color: var(--ia); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
-.btn:hover:not(:disabled) { border-color: var(--texte-3); }
-.btn.principal:hover:not(:disabled) { filter: brightness(1.08); }
-.segment button:hover { color: var(--texte); }
-.broker .etat-co { color: var(--texte); }
-.broker .etat-co.ko { color: var(--alarme); }
-.broker .etat-co.att { color: var(--attente); }
-.avatar { cursor: pointer; }
-.led.att { background: var(--attente); box-shadow: 0 0 0 3px var(--attente-fond); }
-.led.inconnu { background: var(--texte-3); }
-#robot-mat, #robot-chariot { transition: transform .45s linear; }
-.cliquable { cursor: pointer; }
+.btn:hover:not(:disabled) { filter: brightness(1.1); }
 
 /* écran de connexion */
-.connexion {
-  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
-  background: rgba(5,9,20,.78); backdrop-filter: blur(6px);
-}
+.connexion { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5,9,20,.78); backdrop-filter: blur(6px); }
 .connexion.cache { display: none; }
-.connexion form {
-  width: min(440px, calc(100vw - 32px)); background: var(--panneau); border: 1px solid var(--bordure-forte);
-  border-radius: 14px; padding: 26px 26px 22px; box-shadow: 0 24px 60px rgba(0,0,0,.45);
-}
-.connexion h3 { font-size: 17px; font-weight: 600; margin: 14px 0 4px; }
-.connexion p.aide { font-size: 12.5px; color: var(--texte-3); margin-bottom: 18px; }
+.connexion form { width: min(440px, calc(100vw - 32px)); background: var(--panneau); border: 1px solid var(--bordure-forte); border-radius: 14px; padding: 26px 26px 22px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+.connexion h3 { font-size: 17px; font-weight: 600; margin: 16px 0 4px; }
+.connexion p.aide { font-size: 12.5px; color: var(--texte-3); margin: 0 0 18px; }
 .champ { margin-bottom: 12px; }
 .champ label { display: block; font-size: 12px; color: var(--texte-2); font-weight: 500; margin-bottom: 5px; }
-.champ input, .champ select {
-  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--bordure-forte);
-  background: var(--fond); color: var(--texte); font: 400 13.5px 'IBM Plex Sans';
-}
+.champ input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--bordure-forte); background: var(--fond); color: var(--texte); font: 400 13.5px 'IBM Plex Sans'; }
 .champ input.mono { font-family: var(--mono); font-size: 12.5px; }
 .champ input:focus { outline: none; border-color: var(--info); box-shadow: 0 0 0 3px var(--info-fond); }
-.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.connexion .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .erreur-co { color: var(--alarme); font-size: 12.5px; min-height: 18px; margin: 4px 0 8px; }
-.connexion .btn.principal { width: 100%; justify-content: center; background: var(--info); border-color: var(--info); color: #06121C; padding: 11px; }
+.connexion .btn.principal { width: 100%; padding: 11px; }
 .role { font-size: 11.5px; color: var(--texte-3); margin-top: 10px; line-height: 1.5; }
+.toast { position: fixed; right: 22px; bottom: 22px; z-index: 60; max-width: 380px; background: var(--panneau-2); border: 1px solid var(--bordure-forte); border-left: 3px solid var(--info); border-radius: 9px; padding: 11px 14px; font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,.35); opacity: 0; transform: translateY(8px); transition: .25s; pointer-events: none; }
+.toast.visible { opacity: 1; transform: none; } .toast.ko { border-left-color: var(--alarme); }
 
-textarea.code-h { width: 100%; resize: vertical; min-height: 160px; }
-.statut-ia { font-size: 12.5px; color: var(--texte-2); margin-top: 10px; min-height: 18px; }
-.toast {
-  position: fixed; right: 22px; bottom: 22px; z-index: 60; max-width: 380px;
-  background: var(--panneau-2); border: 1px solid var(--bordure-forte); border-left: 3px solid var(--info);
-  border-radius: 9px; padding: 11px 14px; font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,.35);
-  opacity: 0; transform: translateY(8px); transition: .25s; pointer-events: none;
+/* écrans plus étroits */
+@media (max-width: 1250px) {
+  .kpis { grid-template-columns: repeat(3, 1fr); }
+  .corps { grid-template-columns: 1fr; }
+  .ia-ligne { grid-template-columns: 1fr; }
+  .postes small, .horloge small { display: none; }
 }
-.toast.visible { opacity: 1; transform: none; }
-.toast.ko { border-left-color: var(--alarme); }
+@media (max-width: 900px) {
+  .deux-col { grid-template-columns: 1fr; }
+  .entete { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 10px; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  main { padding: 12px 16px 30px; }
+  .rayon { grid-template-columns: 1fr; } .rail { display: none; } .quais { grid-template-columns: repeat(4, 1fr); grid-template-rows: none; padding-top: 0; margin-bottom: 10px; }
+  .robot-phrase { margin-left: 0; }
+  .compteurs { grid-template-columns: 1fr; }
+  .te-tete, .te { grid-template-columns: 1.2fr 1fr 1fr 1fr; font-size: 13px; }
+}
 
-/* état explicite de chaque poste */
-.poste .statut { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .3px; padding: 2px 6px; border-radius: 4px; }
-.poste .statut.online { color: var(--ok); background: var(--ok-fond); }
-.poste .statut.offline { color: var(--alarme); background: var(--alarme-fond); }
-.poste .statut.inconnu { color: var(--texte-3); background: var(--panneau-2); }
+.quais { grid-template-rows: repeat(4, 74px); gap: 8px; }
+.cpt.att .val { color: var(--attente); }
 </style>
 </head>
 <body>
 <!-- ================= Écran de connexion ================= -->
 <div class="connexion" id="ecranConnexion">
   <form id="formConnexion" autocomplete="on">
-    <div class="marque">
-      <div class="marque-logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg></div>
-      <div><h1>Entrepôt automatisé</h1><small>Supervision</small></div>
-    </div>
+    <div class="marque"><div class="logo">▦</div><div><b>Entrepôt automatisé</b><small>Supervision en direct</small></div></div>
     <h3>Connexion au broker EMQX</h3>
     <p class="aide">Le mot de passe n'est jamais enregistré par la page.</p>
     <div class="champ"><label for="cUrl">Adresse WebSocket sécurisée</label><input class="mono" id="cUrl" required></div>
@@ -326,236 +338,224 @@ textarea.code-h { width: 100%; resize: vertical; min-height: 160px; }
     </div>
     <div class="erreur-co" id="erreurCo"></div>
     <button class="btn principal" type="submit" id="btnCo">Se connecter</button>
-    <div class="role"><b>affichage</b> : lecture seule (supervision, collecte, entraînement).<br><b>operateur</b> : peut aussi piloter les postes (collecte, stratégie, marche/arrêt).</div>
+    <div class="role"><b>affichage</b> : lecture seule (supervision, collecte, entraînement).<br><b>operateur</b> : peut aussi piloter les postes (collecte, stratégie).</div>
   </form>
 </div>
 
-<header class="barre">
-  <div class="marque">
-    <div class="marque-logo">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg>
-    </div>
-    <div><h1>Entrepôt automatisé</h1><small id="sousTitre">Supervision</small></div>
-  </div>
+<!-- ================= En-tête ================= -->
+<header class="entete">
+  <div class="marque"><div class="logo">▦</div><div><b>Entrepôt automatisé</b><small id="sousTitre">Supervision en direct</small></div></div>
   <nav class="onglets">
     <button class="onglet actif" data-vue="supervision">Supervision</button>
     <button class="onglet" data-vue="ia">Données &amp; IA</button>
   </nav>
   <div class="espace"></div>
   <div class="postes">
-    <div class="poste" title="n1/etat"><span class="led inconnu" id="ledN1"></span><span class="nom">N1</span><span class="lib">Réception</span><span class="statut inconnu" id="statN1">—</span></div>
-    <div class="poste" title="n2/etat"><span class="led inconnu" id="ledN2"></span><span class="nom">N2</span><span class="lib">Transtockeur</span><span class="statut inconnu" id="statN2">—</span></div>
-    <div class="poste" title="n3/etat"><span class="led inconnu" id="ledN3"></span><span class="nom">N3</span><span class="lib">Expédition</span><span class="statut inconnu" id="statN3">—</span></div>
+    <div class="poste" id="posteN1"><i class="led" id="ledN1"></i><div><b>N1 · Réception</b><small id="statN1">en attente…</small></div></div>
+    <div class="poste" id="posteN2"><i class="led" id="ledN2"></i><div><b>N2 · Robot</b><small id="statN2">en attente…</small></div></div>
+    <div class="poste" id="posteN3"><i class="led" id="ledN3"></i><div><b>N3 · Expédition</b><small id="statN3">en attente…</small></div></div>
   </div>
-  <div class="horloge"><div class="heure" id="horloge">—</div><small>Horloge simulée · Lubumbashi</small></div>
-  <div class="broker">
-    <div><div class="etat-co att" id="etatCo">Déconnecté</div><small style="color:var(--texte-3);font-family:var(--mono);font-size:11px" id="hoteCo">—</small></div>
-    <div class="avatar" id="avatar" title="Changer de compte">—</div>
-  </div>
+  <div class="horloge"><b id="horloge">—</b><small>heure simulée (1 s = 1 min)</small></div>
+  <div class="broker"><div><div class="etat-co att" id="etatCo">Déconnecté</div><small id="hoteCo">—</small></div><div class="avatar" id="avatar" title="Changer de compte">—</div></div>
 </header>
 
 <main>
-<!-- ================================================================ -->
+<!-- ================================================================ SUPERVISION -->
 <section class="vue active" id="vue-supervision">
 
-  <div class="grille g-kpi">
-    <div class="carte kpi"><span class="poste-src">N1</span>
-      <div class="libelle">Colis reçus</div>
-      <div class="valeur" id="kColis">—</div>
-      <div class="tendance" id="kColisT">en attente de N1</div>
-      <canvas id="sp1"></canvas>
-    </div>
-    <div class="carte kpi"><span class="poste-src">N1</span>
-      <div class="libelle">Taux de rejet</div>
-      <div class="valeur" id="kRejet">—</div>
-      <div class="tendance" id="kRejetT">—</div>
-      <canvas id="sp2"></canvas>
-    </div>
-    <div class="carte kpi"><span class="poste-src">N2</span>
-      <div class="libelle">Livraisons</div>
-      <div class="valeur" id="kLiv">—</div>
-      <div class="tendance" id="kLivT">en attente de N2</div>
-      <canvas id="sp3"></canvas>
-    </div>
-    <div class="carte kpi"><span class="poste-src">N2</span>
-      <div class="libelle">Temps de préparation</div>
-      <div class="valeur" id="kPrep">—</div>
-      <div class="tendance" id="kPrepT">moyenne commande → quai</div>
-      <canvas id="sp4"></canvas>
-    </div>
-    <div class="carte kpi"><span class="poste-src">N2</span>
-      <div class="libelle">Distance parcourue</div>
-      <div class="valeur" id="kDist">—</div>
-      <div class="tendance" id="kDistT">—</div>
-      <canvas id="sp5"></canvas>
-    </div>
-    <div class="carte kpi"><span class="poste-src">N2</span>
-      <div class="libelle">Occupation du rayonnage</div>
-      <div class="valeur" id="kOcc">—</div>
-      <div class="jauge"><span id="kOccJ" style="width:0%"></span></div>
-      <div class="tendance" style="margin-top:8px" id="kOccT">—</div>
-    </div>
-  </div>
+  <div class="resume"><span class="etat-global" id="resumeEtat">En attente</span><span id="resumeTexte">Connecte-toi au broker pour voir l'entrepôt en direct.</span></div>
 
-  <div class="grille g-centre">
-    <div class="carte">
-      <div class="carte-tete">
-        <h2>Rayonnage</h2><span class="puce info" id="puceRack">Vue en direct</span>
-        <span class="source">stock/emplacements · transtockeur/position</span>
-      </div>
-      <div class="synoptique">
-        <svg class="rack-svg" id="rack" viewBox="0 0 720 400" role="img" aria-label="Rayonnage de 20 emplacements et position du transtockeur"></svg>
-        <div>
-          <div class="sous-titre">Références</div>
-          <div class="legende-refs" id="legende"></div>
-          <div class="sous-titre">Rayonnage</div>
-          <div class="etat-rack">
-            <div class="mini"><div class="l">Lourds (niv. 0–1)</div><div class="v" id="mLourds">—</div></div>
-            <div class="mini"><div class="l">Incohérences</div><div class="v" style="color:var(--attente)" id="mIncoh">—</div></div>
-            <div class="mini"><div class="l">Réorganisations</div><div class="v" style="color:var(--ia)" id="mReorg">—</div></div>
-            <div class="mini"><div class="l">Dist. moy. quai</div><div class="v"><span id="mDistQ">—</span><small style="font-size:11px;color:var(--texte-3)"> col</small></div></div>
+  <section class="kpis">
+    <div class="kpi"><div class="k-titre">Colis reçus</div><div class="k-val" id="kColis">—</div><div class="k-aide" id="kColisT">en attente de N1</div></div>
+    <div class="kpi"><div class="k-titre">Colis refusés à l'entrée</div><div class="k-val" id="kRejet">—</div><div class="k-aide" id="kRejetT">—</div></div>
+    <div class="kpi"><div class="k-titre">Commandes livrées</div><div class="k-val" id="kLiv">—</div><div class="k-aide" id="kLivT">en attente de N2</div></div>
+    <div class="kpi ia"><div class="k-titre">Temps pour préparer une commande</div><div class="k-val" id="kPrep">—</div><div class="k-aide" id="kPrepT">—</div></div>
+    <div class="kpi"><div class="k-titre">Commandes en attente</div><div class="k-val" id="kAttente">—</div><div class="k-aide" id="kAttenteT">—</div></div>
+    <div class="kpi"><div class="k-titre">Distance parcourue par le robot</div><div class="k-val" id="kDist">—</div><div class="k-aide" id="kDistT">—</div></div>
+  </section>
+
+  <!-- Rayonnage -->
+  <section class="carte pleine">
+    <div class="tete">
+      <div><h2>Rayonnage</h2><div class="sous">Ce qu'il y a dans l'entrepôt en ce moment, case par case</div></div>
+      <div class="remplissage"><div class="chiffres" id="rChiffres">—</div><div class="jauge"><span id="rJauge" style="width:0%"></span></div></div>
+    </div>
+    <div class="alertes" id="rAlertes"></div>
+    <div class="corps">
+      <div>
+        <div class="rayon">
+          <div class="quais" id="rQuais"></div>
+          <div class="rail"><div class="barre"></div><div class="robot" id="rRobot">ROBOT</div></div>
+          <div>
+            <div class="grille-tete"><span></span><div class="fleche"><span>◀ près des quais (sortie rapide)</span><span>loin des quais ▶</span></div></div>
+            <div class="grille" id="rGrille"></div>
           </div>
         </div>
+        <div class="robot-phrase" id="rRobotPhrase">Robot transtockeur : en attente de N2</div>
       </div>
+      <div class="stock">
+        <h3>Stock par produit</h3>
+        <div class="aide">Barre = colis en stock. Trait violet = ce que l'IA prévoit de vendre dans les 4 h. Si la barre ne dépasse pas le trait, il faut réapprovisionner.</div>
+        <div id="rStock"></div>
+        <div class="legende-stock"><span><i class="l1"></i>en stock</span><span><i class="l2"></i>ventes prévues (4 h)</span></div>
+      </div>
+    </div>
+    <div class="compteurs">
+      <div class="cpt ok"><span class="val" id="cLourds">—</span><span class="txt"><b>Colis lourds rangés en bas</b>règle de sécurité (plus de 15 kg : sol ou niveau 1)</span></div>
+      <div class="cpt ia"><span class="val" id="cReorg">—</span><span class="txt"><b>Rangements améliorés par l'IA</b>produits demandés rapprochés des quais</span></div>
+      <div class="cpt ok" id="cptIncoh"><span class="val" id="cIncoh">—</span><span class="txt"><b>Erreurs de stock détectées</b>case vide alors qu'elle devait être pleine</span></div>
+    </div>
+  </section>
+
+  <!-- Robot + Réception -->
+  <section class="deux-col">
+    <div class="carte robot-carte">
+      <div class="c-tete"><h2>Robot transtockeur</h2><span class="mode" id="robotMode">—</span></div>
+      <div class="maintenant">
+        <div class="m-titre">Ce qu'il fait maintenant</div>
+        <div class="m-phrase" id="robotPhrase">En attente de N2</div>
+        <div class="m-detail" id="robotDetail">—</div>
+        <div class="etapes4" id="robotEtapes"></div>
+        <div class="grafcet" id="robotGrafcet">—</div>
+      </div>
+      <div class="s-titre">À faire ensuite <span id="robotNb"></span></div>
+      <ol class="afaire" id="robotFile"><li class="vide">Rien à faire pour l'instant</li></ol>
     </div>
 
     <div class="carte">
-      <div class="carte-tete"><h2>Transtockeur</h2><span class="source">transtockeur/missions</span></div>
-      <div class="mode">
-        <div class="code" id="modeCode">—</div>
-        <div class="txt"><b id="modeNom">En attente de N2</b><span id="modeDet">GEMMA</span></div>
-        <span class="puce ia" style="margin-left:auto" id="puceStrat">Stratégie —</span>
+      <div class="c-tete"><h2>Réception des colis</h2><span class="mode" id="recMode">—</span></div>
+      <div class="compteurs4">
+        <div><b id="recRanges">—</b>rangés dans le rayonnage</div>
+        <div><b id="recDirect">—</b>envoyés directement au quai <small>(rayonnage plein)</small></div>
+        <div class="r"><b id="recRefuses">—</b>refusés</div>
+        <div><b id="recTapis">—</b>sur le tapis</div>
       </div>
-      <div class="sous-titre" id="g1Titre">Grafcet G1</div>
-      <div class="etapes" id="g1Barre"></div>
-      <div class="etapes-leg"><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>19</span></div>
-      <div id="missionCours"><div class="vide">Aucune mission en cours</div></div>
-      <div class="sous-titre" id="fileTitre">File de missions</div>
-      <div class="file" id="fileMissions"><div class="vide">File vide</div></div>
+      <div class="s-titre">Derniers colis arrivés</div>
+      <div id="recColis"><div class="vide">Aucun colis reçu pour l'instant</div></div>
     </div>
-  </div>
+  </section>
 
-  <div class="grille g-bas">
+  <!-- Prévisions + Événements -->
+  <section class="deux-col">
     <div class="carte">
-      <div class="carte-tete"><h2>Réception et tri</h2><span class="puce neutre" id="puceN1">—</span><span class="source">reception/colis</span></div>
-      <div class="compteurs">
-        <div class="mini"><div class="l">Stockés</div><div class="v" id="cSto">—</div></div>
-        <div class="mini"><div class="l">Expédition directe</div><div class="v" id="cExp">—</div></div>
-        <div class="mini"><div class="l">Rejetés</div><div class="v" style="color:var(--alarme)" id="cRej">—</div></div>
-        <div class="mini"><div class="l">En attente</div><div class="v" id="cAtt">—</div></div>
-      </div>
-      <table class="colis">
-        <thead><tr><th>N°</th><th>Réf.</th><th>Poids</th><th>Hauteur</th><th>Destination</th><th>Heure</th></tr></thead>
-        <tbody id="tabColis"><tr><td colspan="6" class="vide">Aucun colis reçu depuis l'ouverture</td></tr></tbody>
-      </table>
+      <div class="c-tete"><h2>Ventes prévues · 4 prochaines heures</h2><span class="mode" id="prevSource">—</span></div>
+      <div class="leg"><span><i style="background: var(--ia)"></i><span id="legIa">Prévision de l'IA</span></span><span><i style="background: #4a5878"></i>Méthode simple (moyenne)</span></div>
+      <div class="graph-prev"><canvas id="gDemande"></canvas></div>
+      <div class="explic" id="prevExplic"><div>En attente de la première prévision de N3.</div></div>
     </div>
 
     <div class="carte">
-      <div class="carte-tete">
-        <h2>Demande prévue · 4 h</h2>
-        <div class="legende"><span><i style="background:var(--ia)" id="legIa"></i><span id="legIaTxt">Modèle IA</span></span><span><i style="background:#4A5878"></i>Moyenne mobile</span></div>
-      </div>
-      <div class="graph"><canvas id="gDemande"></canvas></div>
-      <div class="note" id="noteDemande"><span class="puce neutre">IA</span> En attente de la première prévision horaire de N3</div>
+      <div class="c-tete"><h2>Ce qui s'est passé</h2><span class="mode" id="evtMode">—</span></div>
+      <div id="evtListe"><div class="vide">Aucun événement pour l'instant</div></div>
     </div>
-
-    <div class="carte">
-      <div class="carte-tete"><h2>Quais d'expédition</h2><span class="source">expedition/quais</span></div>
-      <div class="quais" id="quais"></div>
-      <div class="carte-tete" style="margin-bottom:4px"><h2>Alarmes</h2><span class="puce neutre" id="puceAlarmes">0</span></div>
-      <div id="alarmes"><div class="vide">Aucune alarme</div></div>
-    </div>
-  </div>
+  </section>
 </section>
 
-<!-- ================================================================ -->
+<!-- ================================================================ DONNÉES & IA -->
 <section class="vue" id="vue-ia">
-  <div class="grille g-ia">
+  <div class="resume"><span class="etat-global" id="iaEtat">—</span><span id="iaTexte">L'IA prévoit combien de colis de chaque produit seront commandés dans les 4 prochaines heures.</span></div>
+
+  <section class="ia-ligne">
     <div class="carte">
-      <div class="carte-tete"><h2>Jeu de données</h2><span class="puce neutre" id="puceCollecte">—</span><span class="source">expedition/stats</span></div>
-      <div style="display:flex;align-items:baseline;gap:10px">
-        <span class="mono" style="font-size:34px;font-weight:600" id="nEch">0</span>
-        <span style="color:var(--texte-3)">/ 5 000 échantillons</span>
-        <span class="mono" style="margin-left:auto;color:var(--texte-2)" id="nHeures">0 h simulées</span>
+      <div class="c-tete"><h2>1 · Données collectées</h2><span class="mode" id="puceCollecte">—</span></div>
+      <div class="grand"><span id="nEch">0</span> <small>exemples</small></div>
+      <div class="jauge2"><span id="barEch" style="width:0%"></span></div>
+      <div class="aide2"><span id="resteEch">—</span> · objectif du sujet : 5 000 · <span id="nHeures">0 h simulées</span></div>
+      <div class="decoupe">
+        <div style="flex: 70"><b id="decA">—</b>pour apprendre</div>
+        <div style="flex: 15"><b id="decV">—</b>pour régler</div>
+        <div style="flex: 15"><b id="decT">—</b>pour tester</div>
       </div>
-      <div class="progression"><span id="barEch" style="width:0%"></span></div>
-      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--texte-3)"><span>8 références × 1 échantillon par heure simulée</span><span id="resteEch">—</span></div>
-      <div class="sous-titre" style="margin-top:18px">Découpage chronologique</div>
-      <div style="display:flex;height:28px;border-radius:6px;overflow:hidden;font-size:11.5px;font-weight:600">
-        <div style="flex:70;background:rgba(155,140,255,.35);display:grid;place-items:center" id="decA">Apprentissage 70 %</div>
-        <div style="flex:15;background:rgba(60,182,227,.3);display:grid;place-items:center" id="decV">Validation 15 %</div>
-        <div style="flex:15;background:rgba(242,169,59,.3);display:grid;place-items:center" id="decT">Test 15 %</div>
-      </div>
-      <div class="btns">
-        <button class="btn" id="btnCollecte">Mode collecte ×240</button>
-        <button class="btn secondaire" id="btnNormal">Revenir au temps normal</button>
-        <button class="btn secondaire" id="btnExport">Exporter le CSV</button>
-        <button class="btn secondaire" id="btnImport">Importer un CSV</button>
+      <div class="aide2">Découpage dans l'ordre du temps : le test porte sur les jours les plus récents, que le modèle n'a jamais vus.</div>
+      <div class="boutons">
+        <button class="btn" id="btnCollecte">Collecter des données (×240)</button>
+        <button class="btn" id="btnNormal">Revenir en mode normal</button>
+        <button class="btn" id="btnExport">Télécharger le CSV</button>
+        <button class="btn" id="btnImport">Importer un CSV</button>
         <button class="btn secondaire" id="btnEffacer">Effacer</button>
         <input type="file" id="fichierCsv" accept=".csv" hidden>
       </div>
     </div>
 
     <div class="carte">
-      <div class="carte-tete"><h2>Modèle · perceptron multicouche</h2><span class="puce neutre" id="puceModele">Non entraîné</span></div>
-      <div class="archi">
-        <div class="couche"><b>6</b><span>entrées normalisées</span></div>
-        <div class="couche"><b>12</b><span>ReLU</span></div>
-        <div class="couche"><b>1</b><span>sortie linéaire</span></div>
-        <div class="couche"><b>97</b><span>paramètres</span></div>
+      <div class="c-tete"><h2>2 · Le réseau de neurones</h2><span class="mode" id="puceModele">Non entraîné</span></div>
+      <div class="schema">
+        <div class="couche"><b>15</b>informations<small>heure, jour, promotion, ventes récentes, produit…</small></div>
+        <div class="fl">→</div>
+        <div class="couche"><b>12</b>neurones<small>couche cachée</small></div>
+        <div class="fl">→</div>
+        <div class="couche sortie"><b>1</b>prévision<small>colis vendus dans 4 h</small></div>
       </div>
-      <div class="sous-titre" style="margin-top:16px">Courbe d'apprentissage · 100 époques</div>
-      <div class="graph" style="height:150px"><canvas id="gPerte"></canvas></div>
-      <div class="btns"><button class="btn principal" id="btnEntrainer">Entraîner le modèle</button><button class="btn secondaire" id="btnModeleH" disabled>Télécharger modele.h</button></div>
-      <div class="statut-ia" id="statutIa">Entrées (15) : sin(h), cos(h), samedi, dimanche, promotion, ventes des 4 dernières heures, moyenne historique, référence (one-hot).</div>
+      <div class="courbe"><canvas id="gPerte"></canvas></div>
+      <div class="leg"><span><i style="background: #3CB6E3"></i>erreur en apprentissage</span><span><i style="background: var(--ia)"></i>erreur en réglage</span></div>
+      <div class="aide2" id="statutIa">Entraîné dans le navigateur (TensorFlow.js). On garde la meilleure version sur les données de réglage.</div>
+      <div class="boutons">
+        <button class="btn principal" id="btnEntrainer" disabled>Entraîner</button>
+        <button class="btn" id="btnModeleH" disabled>Télécharger modele.h pour N3</button>
+      </div>
+      <textarea id="codeH" hidden></textarea>
     </div>
-  </div>
 
-  <div class="grille g-ia3">
     <div class="carte">
-      <div class="carte-tete"><h2>Évaluation sur le jeu de test</h2><span class="source">MAE · sorties sur 4 h</span></div>
-      <table class="tab">
-        <thead><tr><th>Référence</th><th>Moyenne mobile</th><th>Modèle IA</th><th>Gain</th></tr></thead>
-        <tbody id="tabMae"><tr><td colspan="4" class="vide">Entraîner le modèle pour obtenir l'évaluation</td></tr></tbody>
-      </table>
+      <div class="c-tete"><h2>3 · Est-ce que l'IA prévoit bien ?</h2></div>
+      <div class="aide2">Erreur moyenne sur les jours de test (en colis sur 4 h). Plus la barre est courte, mieux c'est.</div>
+      <div id="compMae"><div class="vide">Entraîne le modèle pour voir la comparaison.</div></div>
+      <div class="leg" id="legMae"></div>
     </div>
-    <div class="carte">
-      <div class="carte-tete"><h2>Effet sur l'entrepôt</h2><span class="source">stock/kpi · même scénario</span></div>
-      <table class="tab">
-        <thead><tr><th>Stratégie</th><th>Distance</th><th>Préparation</th><th>Réorg.</th></tr></thead>
-        <tbody id="tabStrat"></tbody>
-      </table>
-      <div class="note" id="noteStrat">Pour chaque stratégie : lancer le même scénario, puis mémoriser la mesure.</div>
-      <div class="cmd-groupe"><div class="t">Stratégie du transtockeur <span class="puce neutre">compte opérateur</span></div>
-        <div class="segment" id="segStrat"><button data-s="aucune">Aucune</button><button data-s="mm">Moyenne mobile</button><button data-s="ia">IA</button></div>
-        <button class="btn secondaire" id="btnMesure" style="margin-left:8px">Mémoriser la mesure actuelle</button>
-      </div>
-      <div class="sous-titre" style="margin-top:18px">modele.h généré</div>
-      <textarea class="code-h" id="codeH" readonly spellcheck="false">// Entraîner le modèle : les poids apparaîtront ici, prêts à copier dans modele.h (projet Wokwi N3).</textarea>
+  </section>
+
+  <section class="carte effet">
+    <div class="c-tete"><h2>4 · Ce que l'IA change dans l'entrepôt</h2><span class="aide2" style="margin:0">même scénario de 4 semaines, rejoué avec chaque stratégie (banc d'essai)</span></div>
+    <div class="tab-effet">
+      <div class="te-tete"><span></span><span>Commandes livrées</span><span>Commandes abandonnées (rupture)</span><span>Temps pour préparer</span></div>
+      <div class="te"><span><b>Sans optimisation</b><small>le fournisseur livre toujours les mêmes produits</small></span><span>645</span><span class="rouge">434</span><span>16,5 min</span></div>
+      <div class="te"><span><b>Méthode simple</b><small>réapprovisionne selon la moyenne des ventes</small></span><span>879 <em class="vert">+36 %</em></span><span>201 <em class="vert">−54 %</em></span><span>12,6 min <em class="vert">−23 %</em></span></div>
+      <div class="te ia"><span><b>Avec l'IA</b><small>réapprovisionne et range selon les prévisions</small></span><span>881 <em class="vert">+37 %</em></span><span>199 <em class="vert">−54 %</em></span><span><b>11,6 min</b> <em class="vert">−30 %</em></span></div>
     </div>
-  </div>
+    <div class="aide2">En clair : grâce à la prévision, l'entrepôt commande au fournisseur les produits qui vont manquer et rapproche des quais ceux qui vont être demandés. Il livre un tiers de commandes en plus, et chaque commande est prête 5 minutes plus tôt. Sur 5 scénarios différents : temps de préparation −28 % avec l'IA, −14 % avec la méthode simple.</div>
+
+    <div class="s-titre" style="margin-top:22px">Mesure en direct sur l'entrepôt</div>
+    <div class="aide2">Choisis une stratégie, laisse tourner l'entrepôt, puis mémorise ses indicateurs pour les comparer.</div>
+    <div class="boutons" id="segStrat">
+      <button class="btn" data-s="aucune">Sans optimisation</button>
+      <button class="btn" data-s="mm">Méthode simple</button>
+      <button class="btn" data-s="ia">Avec l'IA</button>
+      <button class="btn principal" id="btnMesure">Mémoriser la mesure</button>
+    </div>
+    <div class="tab-effet" id="tabStrat"></div>
+    <div class="aide2" id="noteStrat"></div>
+  </section>
 </section>
 </main>
-<div class="toast" id="toast"></div>
 
+<div class="toast" id="toast"></div>
 <script>
 // =====================================================================
 // Tableau de bord - Entrepôt automatisé (examen Automates programmables UNH)
 // MQTT.js (EMQX, WebSocket TLS), Chart.js, TensorFlow.js - aucun serveur.
+// Version « lisible par tous » : des mots plutôt que des codes, les problèmes
+// expliqués en clair, une phrase-résumé en haut de chaque page.
 // =====================================================================
 'use strict';
 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const $ = id => document.getElementById(id);
 const REFS = 'ABCDEFGH'.split('');
-const NOMS = ['Eau (pack)', 'Riz 25 kg', 'Huile 20 L', 'Savon carton', 'Sucre 10 kg', 'Téléphones', 'Ciment 40 kg', 'Ventilateur'];
+const PRODUIT = ['Eau', 'Riz', 'Huile', 'Savon', 'Sucre', 'Téléphones', 'Ciment', 'Ventilateur'];
+const COURT = ['Eau', 'Riz', 'Huile', 'Savon', 'Sucre', 'Tél.', 'Ciment', 'Ventil.'];
+const UNITE = ["pack d'Eau", 'sac de Riz', "bidon d'Huile", 'carton de Savon', 'sac de Sucre', 'carton de Téléphones', 'sac de Ciment', 'Ventilateur'];
+const ARTICLE = ["l'Eau", 'le Riz', "l'Huile", 'le Savon', 'le Sucre', 'les Téléphones', 'le Ciment', 'les Ventilateurs'];
+const DU = ["de l'eau", 'du riz', "de l'huile", 'du savon', 'du sucre', 'des téléphones', 'du ciment', 'des ventilateurs'];
+const POIDS_CATALOGUE = [9, 25, 18.5, 6, 10, 2.5, 40, 5];     // N1 REFS[].poids
+const JOURS = { Lu: 'Lundi', Ma: 'Mardi', Me: 'Mercredi', Je: 'Jeudi', Ve: 'Vendredi', Sa: 'Samedi', Di: 'Dimanche' };
+const idx = r => REFS.indexOf(r);
 const couleurRef = r => css('--ref-' + r) || '#888';
 const nf1 = v => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const nf0 = v => (v == null || isNaN(v)) ? '—' : Math.round(v).toLocaleString('fr-FR');
 const nf2 = v => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const echap = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const pastille = r => `<span class="pastille" style="background:${couleurRef(r)}">${echap(r)}</span>`;
 const heureDe = t => (t || '').split(' ')[1] || '—';
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
 function stockLocal(cle, valeur) {           // stockage navigateur : confort uniquement
   try {
@@ -570,14 +570,24 @@ function toast(msg, ko) {
   clearTimeout(toast.minuteur); toast.minuteur = setTimeout(() => t.classList.remove('visible'), 3800);
 }
 
+// « C4N1 » -> « niveau 1, colonne 4 » ; « quai2 » -> « quai 2 » ; « entree » -> « l'entrée »
+function nomPlace(nom) {
+  const m = /^C(\d)N(\d)$/.exec(nom || '');
+  if (m) return `${+m[2] === 0 ? 'au sol' : 'niveau ' + m[2]}, colonne ${m[1]}`;
+  if (nom === 'entree') return "l'entrée";
+  if (/^quai\d$/.test(nom || '')) return 'quai ' + nom.slice(4);
+  return nom === 'a_definir' ? 'case à choisir' : (nom || '—');
+}
+
 // =====================================================================
 // État reçu des postes
 // =====================================================================
 const etat = {
+  connecte: false,
   postes: { n1: null, n2: null, n3: null },
   tri: null, colis: [], stock: null, position: null, missions: null, kpi: null,
-  quais: null, ia: null, alarmes: [], dernierTs: null, dernierT: null,
-  histTri: [], histKpi: [], derniereIncoherence: null,
+  quais: null, ia: null, journal: [], dernierTs: null, dernierT: null,
+  histTri: [], histKpi: [], derniereIncoherence: null, derniereReorg: null,
 };
 
 // =====================================================================
@@ -592,41 +602,24 @@ document.querySelectorAll('.onglet').forEach(b => b.onclick = () => {
 // Graphiques
 // =====================================================================
 Chart.defaults.font.family = 'IBM Plex Sans';
-Chart.defaults.color = '#6E7C99';
+Chart.defaults.color = '#A7B3CC';
 Chart.defaults.borderColor = '#1F2C4A';
-
-function sparkline(id, couleur) {
-  return new Chart($(id), {
-    type: 'line',
-    data: { labels: [], datasets: [{ data: [], borderColor: couleur, borderWidth: 1.6, pointRadius: 0, tension: .35, fill: true, backgroundColor: couleur + '22' }] },
-    options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { display: false }, y: { display: false } } }
-  });
-}
-const spark = { colis: sparkline('sp1', '#3CB6E3'), rejet: sparkline('sp2', '#F0524F'), liv: sparkline('sp3', '#2FBF71'), prep: sparkline('sp4', '#9B8CFF'), dist: sparkline('sp5', '#3CB6E3') };
-function pousser(ch, v) {
-  if (v == null || isNaN(v)) return;
-  const d = ch.data.datasets[0].data;
-  if (d.length && d[d.length - 1] === v) return;
-  d.push(v); ch.data.labels.push(d.length);
-  if (d.length > 30) { d.shift(); ch.data.labels.shift(); }
-  ch.update('none');
-}
 
 const gDemande = new Chart($('gDemande'), {
   type: 'bar',
   data: {
-    labels: REFS,
+    labels: COURT,
     datasets: [
-      { label: 'Modèle IA', data: REFS.map(() => 0), backgroundColor: '#9B8CFF', borderRadius: 4, barPercentage: .72, categoryPercentage: .7 },
-      { label: 'Moyenne mobile', data: REFS.map(() => 0), backgroundColor: '#4A5878', borderRadius: 4, barPercentage: .72, categoryPercentage: .7 }
+      { label: "Prévision de l'IA", data: REFS.map(() => 0), backgroundColor: '#9B8CFF', borderRadius: 4, barPercentage: .78, categoryPercentage: .72 },
+      { label: 'Méthode simple', data: REFS.map(() => 0), backgroundColor: '#4A5878', borderRadius: 4, barPercentage: .78, categoryPercentage: .72 }
     ]
   },
   options: {
     responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label} : ${c.parsed.y.toFixed(1)} sorties` } } },
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label} : ${c.parsed.y.toFixed(1)} colis` } } },
     scales: {
-      x: { grid: { display: false }, ticks: { font: { family: 'IBM Plex Mono', weight: 600 }, color: ctx => couleurRef(REFS[ctx.index]) } },
-      y: { beginAtZero: true, grid: { color: '#16223D' }, title: { display: true, text: 'sorties prévues', font: { size: 11 } } }
+      x: { grid: { display: false }, ticks: { font: { size: 12 } } },
+      y: { beginAtZero: true, grid: { color: '#16223D' }, title: { display: true, text: 'colis commandés (4 h)', font: { size: 11 } } }
     }
   }
 });
@@ -634,114 +627,84 @@ const gDemande = new Chart($('gDemande'), {
 const gPerte = new Chart($('gPerte'), {
   type: 'line',
   data: { labels: [], datasets: [
-    { label: 'Apprentissage', data: [], borderColor: '#9B8CFF', borderWidth: 2, pointRadius: 0, tension: .3 },
-    { label: 'Validation', data: [], borderColor: '#3CB6E3', borderWidth: 2, pointRadius: 0, tension: .3, borderDash: [5, 4] }
+    { label: 'Apprentissage', data: [], borderColor: '#3CB6E3', borderWidth: 2, pointRadius: 0, tension: .3 },
+    { label: 'Réglage', data: [], borderColor: '#9B8CFF', borderWidth: 2, pointRadius: 0, tension: .3, borderDash: [5, 4] }
   ] },
   options: {
     responsive: true, maintainAspectRatio: false, animation: false,
-    plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 14, boxHeight: 2, font: { size: 11 } } } },
-    scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } }, y: { grid: { color: '#16223D' }, title: { display: true, text: 'perte (MSE)', font: { size: 11 } } } }
+    plugins: { legend: { display: false } },
+    scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false }, title: { display: true, text: 'époque', font: { size: 10 } } },
+              y: { grid: { color: '#16223D' }, ticks: { maxTicksLimit: 4 } } }
   }
 });
 
 // =====================================================================
-// Synoptique du rayonnage
+// Lecture de l'état : stock, commandes en attente, ruptures
 // =====================================================================
-const RK = { X0: 150, Y0: 34, CW: 104, CH: 78 };
-RK.SOL = RK.Y0 + 4 * RK.CH;
-const xCentre = u => u <= 1 ? 69 + (RK.X0 + RK.CW / 2 - 69) * Math.max(0, u) : RK.X0 + (u - 1) * RK.CW + RK.CW / 2;
-const yCentre = v => RK.SOL - v * RK.CH - RK.CH / 2;
-function posteXY(nom) {                         // "entree", "quai2", "C4N1"
-  if (!nom) return null;
-  if (nom === 'entree') return [0, 0];
-  let m = /^quai(\d)$/.exec(nom); if (m) return [0, +m[1]];
-  m = /^C(\d)N(\d)$/.exec(nom); if (m) return [+m[1], +m[2]];
-  return null;
-}
-const nomCase = nom => { const m = /^C(\d)N(\d)$/.exec(nom || ''); return m ? `C${m[1]}·N${m[2]}` : nom === 'entree' ? 'Entrée' : nom === 'a_definir' ? 'à définir' : (nom || '').replace('quai', 'Quai '); };
+const stockDe = i => etat.stock ? etat.stock.cases.split('').filter(c => c === REFS[i]).length : 0;
+const prevue = i => etat.ia ? (+etat.ia[REFS[i]] || 0) : null;
 
-function dessinerRack() {
-  const { X0, Y0, CW, CH, SOL } = RK;
-  const cases = etat.stock ? etat.stock.cases : '....................';
-  const poids = etat.stock ? etat.stock.poids : [];
-  let s = '';
-  for (let c = 0; c <= 5; c++) s += `<rect x="${X0 + c * CW - 3}" y="${Y0 - 8}" width="6" height="${4 * CH + 8}" rx="1.5" fill="#24365C"/>`;
-  for (let n = 0; n <= 4; n++) s += `<rect x="${X0 - 3}" y="${Y0 + n * CH - 3}" width="${5 * CW + 6}" height="5" rx="1" fill="#24365C"/>`;
-  for (let n = 0; n < 4; n++) for (let c = 0; c < 5; c++) {
-    const ref = cases[n * 5 + c];
-    const x = X0 + c * CW + 9, y = SOL - (n + 1) * CH + 10, w = CW - 18, h = CH - 20;
-    const suspecte = etat.derniereIncoherence === `C${c + 1}N${n}`;
-    if (!ref || ref === '.') {
-      s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="none" stroke="${suspecte ? css('--attente') : '#2B3C62'}" stroke-width="${suspecte ? 2 : 1}" stroke-dasharray="4 4"/>`;
-      if (suspecte) s += `<text x="${x + w - 9}" y="${y + h - 10}" text-anchor="end" font-family="IBM Plex Mono" font-size="11" fill="${css('--attente')}">vide ?</text>`;
-    } else {
-      s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${couleurRef(ref)}" fill-opacity=".9"><title>${ref} · ${NOMS[REFS.indexOf(ref)] || ''} · C${c + 1} N${n}</title></rect>`;
-      s += `<text x="${x + 10}" y="${y + 22}" font-family="IBM Plex Mono" font-weight="600" font-size="17" fill="#0A1020">${ref}</text>`;
-      const p = poids[n * 5 + c];
-      if (p) s += `<text x="${x + w - 9}" y="${y + h - 10}" text-anchor="end" font-family="IBM Plex Mono" font-size="11" fill="rgba(10,16,32,.7)">${nf1(p)} kg</text>`;
-    }
-  }
-  for (let c = 0; c < 5; c++) s += `<text x="${X0 + c * CW + CW / 2}" y="${SOL + 22}" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="#6E7C99">C${c + 1}</text>`;
-  for (let n = 0; n < 4; n++) s += `<text x="${X0 + 5 * CW + 14}" y="${SOL - n * CH - CH / 2 + 4}" font-family="IBM Plex Mono" font-size="11" fill="#6E7C99">N${n}</text>`;
-  // colonne entrée / quais
-  const q = etat.quais ? etat.quais.quais : [];
-  const styleQuai = e => ({ attente: [css('--attente'), 'en attente'], livre: [css('--ok'), 'chargement'], retard: [css('--alarme'), 'retard'] }[e] || ['#4A5878', 'libre']);
-  const postes = [['ENTRÉE', css('--info'), etat.tri ? `${etat.tri.file} en file · N1` : 'convoyeur N1']];
-  for (let i = 0; i < 3; i++) {
-    const [col, txt] = styleQuai(q[i] && q[i].etat);
-    postes.push([`QUAI ${i + 1}`, col, q[i] && q[i].attente ? `${q[i].attente} en attente` : txt]);
-  }
-  postes.forEach(([t, col, sub], n) => {
-    const y = SOL - (n + 1) * CH + 10;
-    s += `<rect x="16" y="${y}" width="106" height="${CH - 20}" rx="7" fill="${col}" fill-opacity=".10" stroke="${col}" stroke-opacity=".55"/>`;
-    s += `<text x="28" y="${y + 24}" font-size="12" font-weight="600" fill="${col}" letter-spacing=".5">${t}</text>`;
-    s += `<text x="28" y="${y + 42}" font-size="11" fill="#A7B3CC">${echap(sub)}</text>`;
+function missionsDeLaFile() {                    // mission en cours + file d'attente de N2
+  const m = etat.missions; if (!m) return [];
+  return [...(m.en_cours ? [{ ...m.en_cours, enCours: true }] : []), ...(m.file || [])];
+}
+function commandesEnAttente() {                  // déstockages pas encore livrés
+  return missionsDeLaFile().filter(x => x.type === 'destockage');
+}
+function ruptures() {                            // références à 0 en stock
+  const att = commandesEnAttente();
+  const out = [];
+  REFS.forEach((r, i) => {
+    if (!etat.stock || stockDe(i) > 0) return;
+    const bloquees = att.filter(c => c.ref === r);
+    const p = prevue(i);
+    if (bloquees.length) out.push({ i, grave: true, quais: [...new Set(bloquees.map(c => c.quai))] });
+    else if (p != null && p >= .5) out.push({ i, grave: false, prev: p });
   });
-  s += `<rect x="10" y="${SOL + 32}" width="${X0 + 5 * CW}" height="4" rx="2" fill="#2B3C62"/>`;
-  s += `<path id="trajet" d="" fill="none" stroke="${css('--info')}" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="5 5"/>`;
-  s += `<g id="robot-mat"><rect x="-4" y="${Y0 - 20}" width="8" height="${SOL + 36 - Y0 + 20}" rx="2" fill="${css('--info')}" fill-opacity=".85"/>
-        <rect x="-22" y="${SOL + 26}" width="44" height="12" rx="3" fill="${css('--info')}"/></g>`;
-  s += `<g id="robot-chariot"><circle r="40" fill="none" stroke="${css('--info')}" stroke-opacity=".25" stroke-width="1.5"/>
-        <rect x="-30" y="-16" width="60" height="32" rx="6" fill="#0A1020" stroke="${css('--info')}" stroke-width="2.5"/>
-        <g id="robot-charge"></g></g>`;
-  $('rack').innerHTML = s;
-  majRobot(true);
-}
-
-function majRobot() {
-  const p = etat.position || { x: 0, y: 0, charge: '-' };
-  const rx = xCentre(p.x), ry = yCentre(p.y);
-  const mat = $('robot-mat'), ch = $('robot-chariot');
-  if (!mat) return;
-  mat.style.transform = `translate(${rx}px, 0px)`;
-  ch.style.transform = `translate(${rx}px, ${ry}px)`;
-  const defaut = ['D1', 'D2'].includes(p.gemma);
-  ch.querySelector('rect').setAttribute('stroke', defaut ? css('--alarme') : css('--info'));
-  $('robot-charge').innerHTML = p.charge && p.charge !== '-' ?
-    `<rect x="-18" y="-9" width="36" height="18" rx="3" fill="${couleurRef(p.charge)}"/><text y="5" text-anchor="middle" font-family="IBM Plex Mono" font-weight="600" font-size="12" fill="#0A1020">${p.charge}</text>` : '';
-  // trajectoire vers la source ou la destination de la mission en cours
-  const m = etat.missions && etat.missions.en_cours;
-  const cible = m ? posteXY((etat.missions.g1 || 10) <= 13 ? m.src : m.dst) : null;
-  $('trajet').setAttribute('d', cible ? `M${rx} ${ry} H ${xCentre(cible[0])} V ${yCentre(cible[1])}` : '');
-}
-
-function majLegende() {
-  const cases = etat.stock ? etat.stock.cases : '';
-  $('legende').innerHTML = REFS.map((r, i) =>
-    `<div class="ref-ligne" title="${NOMS[i]}"><i style="background:${couleurRef(r)}"></i><b>${r}</b>${NOMS[i].split(' ')[0]}<span class="n">${cases.split('').filter(c => c === r).length}</span></div>`).join('');
-  if (!etat.stock) return;
-  let lourds = 0, somCol = 0, nb = 0;
-  for (let i = 0; i < 20; i++) if (cases[i] && cases[i] !== '.') {
-    nb++; somCol += i % 5 + 1;
-    if ((etat.stock.poids[i] || 0) >= 15) lourds++;
-  }
-  $('mLourds').textContent = lourds;
-  $('mDistQ').textContent = nb ? nf1(somCol / nb) : '—';
+  return out;
 }
 
 // =====================================================================
-// Mises à jour des panneaux
+// Phrase-résumé et indicateurs
 // =====================================================================
+function activiteRobot() {
+  const m = etat.missions;
+  if (!m) return null;
+  if (m.gemma === 'D1') return "le robot est en <b>arrêt d'urgence</b>";
+  if (m.gemma === 'D2') return 'le robot est <b>en défaut</b>';
+  if (m.gemma === 'A6') return 'le robot fait sa prise d\'origine';
+  const c = m.en_cours;
+  if (!c) return 'le robot attend une mission';
+  const i = idx(c.ref);
+  if (c.type === 'destockage') return `le robot livre ${DU[i] || 'un colis'} au quai ${c.quai}`;
+  if (c.type === 'stockage') return `le robot range 1 ${UNITE[i] || 'colis'} arrivé à l'entrée`;
+  if (c.type === 'reorg') return `l'IA fait rapprocher ${ARTICLE[i]} des quais`;
+  return 'le robot vérifie une case (inventaire)';
+}
+
+function problemes() {
+  const p = [];
+  for (const x of ruptures()) p.push({ grave: x.grave, txt: x.grave ? `<b>${PRODUIT[x.i]} en rupture</b>` : `${PRODUIT[x.i]} bientôt en rupture` });
+  ['n1', 'n2', 'n3'].forEach(k => { if (etat.postes[k] === 'offline') p.push({ grave: true, txt: `<b>${k.toUpperCase()} hors ligne</b>` }); });
+  if (etat.missions && ['D1', 'D2'].includes(etat.missions.gemma)) p.push({ grave: true, txt: '<b>robot arrêté</b>' });
+  if (etat.tri && ['D1', 'D2'].includes(etat.tri.gemma)) p.push({ grave: true, txt: '<b>réception arrêtée</b>' });
+  if (etat.quais) etat.quais.quais.forEach((q, n) => { if (q.etat === 'retard') p.push({ grave: true, txt: `<b>quai ${n + 1} en retard</b>` }); });
+  const refus = etat.colis.filter(c => c.dest === 'rejet' && etat.dernierTs - c.ts <= 60).length;
+  if (refus) p.push({ grave: false, txt: `${pluriel(refus, 'colis')} refusé${refus > 1 ? 's' : ''} à la réception` });
+  return p;
+}
+
+function majResume() {
+  if (!etat.connecte) return;
+  const p = problemes();
+  const graves = p.filter(x => x.grave).length;
+  $('resumeEtat').className = 'etat-global ' + (graves ? 'alarme' : p.length ? 'attention' : 'ok');
+  $('resumeEtat').textContent = p.length ? `${pluriel(p.length, 'point')} à surveiller` : 'Tout va bien';
+  const act = activiteRobot();
+  const debut = act ? `L'entrepôt tourne : ${act}.` : 'En attente des postes…';
+  $('resumeTexte').innerHTML = debut + (p.length ? ' ' + p.map(x => x.txt).join(' · ') + '.' : '');
+}
+
 function deltaHeure(hist, champ) {              // variation sur la dernière heure simulée
   if (hist.length < 2) return null;
   const der = hist[hist.length - 1];
@@ -750,119 +713,247 @@ function deltaHeure(hist, champ) {              // variation sur la dernière he
   return der[champ] - ref[champ];
 }
 
-function majTri() {
-  const t = etat.tri; if (!t) return;
-  $('kColis').textContent = nf0(t.total);
-  const d = deltaHeure(etat.histTri, 'total');
-  $('kColisT').innerHTML = d == null ? 'depuis le démarrage de N1' : `<b class="monte">+${d}</b> sur la dernière heure`;
-  const taux = t.total ? 100 * t.rejet / t.total : 0;
-  $('kRejet').innerHTML = `${nf1(taux)}<small>%</small>`;
-  const dernierRejet = etat.colis.find(c => c.dest === 'rejet');
-  $('kRejetT').textContent = `${t.rejet} colis${dernierRejet ? ' · dernier motif : ' + dernierRejet.motif : ''}`;
-  $('cSto').textContent = nf0(t.stockage); $('cExp').textContent = nf0(t.expedition);
-  $('cRej').textContent = nf0(t.rejet); $('cAtt').textContent = nf0(t.file);
-  const lib = { F1: ['ok', 'auto'], A1: ['neutre', 'arrêt'], A2: ['attente', 'arrêt fin de cycle'], D1: ['alarme', 'arrêt d\'urgence'], D2: ['alarme', 'défaut capteur'] }[t.gemma] || ['neutre', ''];
-  $('puceN1').className = 'puce ' + lib[0];
-  $('puceN1').textContent = `${t.gemma} · ${lib[1]}${t.mode === 'capteurs' ? ' · capteurs' : ''}`;
-  pousser(spark.colis, t.total); pousser(spark.rejet, +taux.toFixed(1));
+const MOTIF = { 'code inconnu': 'étiquette illisible', 'trop lourd': 'plus de 45 kg', 'hors gabarit': 'trop haut (plus de 42 cm)', 'poids incoherent': 'poids anormal', 'stock plein': 'rayonnage plein' };
+
+function majIndicateurs() {
+  const t = etat.tri, k = etat.kpi;
+  if (t) {
+    $('kColis').textContent = nf0(t.total);
+    const d = deltaHeure(etat.histTri, 'total');
+    $('kColisT').innerHTML = d == null ? 'depuis le démarrage de N1' : `<span class="vert">+${d}</span> dans la dernière heure`;
+    const taux = t.total ? Math.round(100 * t.rejet / t.total) : 0;
+    $('kRejet').innerHTML = `${nf0(t.rejet)} <small>(${taux} %)</small>`;
+    const motifs = {};
+    etat.colis.filter(c => c.dest === 'rejet').forEach(c => motifs[c.motif] = (motifs[c.motif] || 0) + 1);
+    const top = Object.entries(motifs).sort((a, b) => b[1] - a[1])[0];
+    $('kRejetT').textContent = top ? `surtout : ${MOTIF[top[0]] || top[0]}` : 'aucun refus récent';
+  }
+  if (k) {
+    $('kLiv').textContent = nf0(k.livraisons);
+    const d = deltaHeure(etat.histKpi, 'livraisons');
+    $('kLivT').innerHTML = d == null ? `${pluriel(k.missions, 'mission')} réalisée${k.missions > 1 ? 's' : ''}` : `<span class="vert">+${d}</span> dans la dernière heure`;
+    $('kPrep').innerHTML = k.livraisons ? `${nf1(k.tprep_moy)} <small>min</small>` : '—';
+    const a = mesures.aucune;
+    const nomStrat = { aucune: 'sans optimisation', mm: 'méthode simple', ia: "avec l'IA" }[k.strategie] || k.strategie;
+    if (a && a.tprep_moy && k.strategie !== 'aucune' && k.livraisons) {
+      const g = Math.round((1 - k.tprep_moy / a.tprep_moy) * 100);
+      $('kPrepT').innerHTML = g >= 0 ? `<span class="vert">${g} % plus rapide</span> ${nomStrat}` : `<span class="rouge">${-g} % plus lent</span> ${nomStrat}`;
+    } else $('kPrepT').textContent = `stratégie : ${nomStrat}`;
+    $('kDist').innerHTML = `${nf0(k.distance)} <small>cases</small>`;
+    $('kDistT').textContent = k.missions ? `${nf0(k.distance / k.missions)} cases par mission en moyenne` : 'aucune mission';
+  }
+  const att = commandesEnAttente();
+  if (etat.missions) {
+    const bloquees = att.filter(c => stockDe(idx(c.ref)) === 0 && etat.stock).length;
+    $('kAttente').textContent = att.length;
+    $('kAttenteT').innerHTML = bloquees ? `dont <span class="rouge">${bloquees} bloquée${bloquees > 1 ? 's' : ''} (rupture)</span>` : att.length ? 'en préparation' : 'aucune';
+  }
 }
 
-function majColis() {
-  if (!etat.colis.length) return;
-  const dest = c => c.dest === 'stockage' ? '<span class="puce ok">Stockage</span>' :
-    c.dest === 'expedition' ? '<span class="puce info">Expédition directe</span>' :
-      `<span class="puce alarme">Rejet · ${echap(c.motif)}</span>`;
-  $('tabColis').innerHTML = etat.colis.slice(0, 5).map(c =>
-    `<tr><td class="m">${c.id}</td><td>${c.ref && c.ref !== '?' ? pastille(c.ref) : '<span class="puce alarme">?</span>'}</td><td class="m">${nf1(c.poids)} kg</td><td class="m">${nf0(c.hauteur)} cm</td><td>${dest(c)}</td><td class="m">${heureDe(c.t)}</td></tr>`).join('');
+// =====================================================================
+// Panneau Rayonnage
+// =====================================================================
+const NIVEAUX = [['Haut', 'colis légers'], ['Niveau 2', ''], ['Niveau 1', 'colis lourds'], ['Sol', 'colis lourds']];
+
+function majRayonnage() {
+  // remplissage
+  if (etat.stock) {
+    const occ = 20 - etat.stock.libres;
+    $('rChiffres').innerHTML = `<b>${occ}</b> colis rangés · <b>${etat.stock.libres}</b> case${etat.stock.libres > 1 ? 's' : ''} libre${etat.stock.libres > 1 ? 's' : ''} sur 20`;
+    $('rJauge').style.width = (occ / 20 * 100) + '%';
+    $('rJauge').style.background = occ >= 19 ? css('--alarme') : occ >= 16 ? css('--attente') : '';
+  }
+  // alertes en clair
+  const al = [];
+  const strat = etat.kpi ? etat.kpi.strategie : 'ia';
+  for (const x of ruptures()) {
+    if (x.grave) {
+      const q = x.quais.map(n => 'quai ' + n).join(' et ');
+      al.push(`<div class="alerte rouge"><span class="ico">!</span><span><b>${PRODUIT[x.i]} : plus aucun ${UNITE[x.i].split(' ')[0]} en stock.</b> La commande du ${q} attend.</span>` +
+        (strat !== 'aucune' ? `<span class="quoi-faire">N1 commande ${DU[x.i]} au fournisseur en priorité</span>` : '') + '</div>');
+    } else {
+      al.push(`<div class="alerte orange"><span class="ico">!</span><span><b>${PRODUIT[x.i]} : stock vide.</b> L'IA prévoit ${nf1(x.prev)} commande${x.prev >= 2 ? 's' : ''} dans les 4 prochaines heures.</span></div>`);
+    }
+  }
+  if (etat.missions && etat.missions.gemma === 'D1') al.unshift('<div class="alerte rouge"><span class="ico">!</span><span><b>Robot en arrêt d\'urgence.</b> Relâcher le bouton puis appuyer sur Réarmement (N2).</span></div>');
+  if (etat.missions && etat.missions.gemma === 'D2') al.unshift('<div class="alerte rouge"><span class="ico">!</span><span><b>Robot en défaut</b> (axe ou fin de course). Voir « Ce qui s\'est passé », puis réarmer N2.</span></div>');
+  $('rAlertes').innerHTML = al.join('');
+
+  // quais
+  const att = commandesEnAttente();
+  const q = etat.quais ? etat.quais.quais : [];
+  let quais = '';
+  for (let n = 3; n >= 1; n--) {
+    const e = q[n - 1];
+    const ici = att.filter(c => c.quai === n);
+    const bloq = ici.filter(c => etat.stock && stockDe(idx(c.ref)) === 0);
+    let cl = 'libre', txt = etat.quais ? 'Libre' : 'en attente de N3';
+    if (e && e.etat === 'retard') { cl = 'bloque'; txt = `En retard : commande en attente depuis plus de 2 h`; }
+    else if (bloq.length) { cl = 'bloque'; txt = `Bloqué : attend 1 ${UNITE[idx(bloq[0].ref)]} (rupture)`; }
+    else if (e && e.etat === 'livre') { cl = 'libre'; txt = 'Colis livré, chargement du camion'; }
+    else if ((e && e.etat === 'attente') || ici.length) {
+      cl = 'attente';
+      const noms = [...new Set(ici.map(c => PRODUIT[idx(c.ref)]))].join(', ');
+      txt = `${pluriel(Math.max(ici.length, e ? e.attente : 0), 'commande')} en préparation${noms ? ' : ' + noms : ''}`;
+    }
+    quais += `<div class="quai ${cl}"><div class="nom"><span class="pastille"></span>Quai ${n}</div><div class="etat">${echap(txt)}</div></div>`;
+  }
+  const aRanger = missionsDeLaFile().filter(x => x.type === 'stockage').length;
+  const tapis = etat.tri ? etat.tri.file : 0;
+  quais += `<div class="quai entree"><div class="nom"><span class="pastille"></span>Entrée</div><div class="etat">${aRanger ? pluriel(aRanger, 'colis') + ' à ranger' : tapis ? pluriel(tapis, 'colis') + ' sur le tapis de N1' : 'Arrivée des colis de N1'}</div></div>`;
+  $('rQuais').innerHTML = quais;
+
+  // cases
+  const cases = etat.stock ? etat.stock.cases : '....................';
+  const poids = etat.stock ? etat.stock.poids : [];
+  const p = etat.position;
+  const ici = p ? `C${Math.round(p.x)}N${Math.round(p.y)}` : '';
+  let g = '';
+  for (let n = 3; n >= 0; n--) {
+    const [lib, sous] = NIVEAUX[3 - n];
+    g += `<div class="niveau"><b>${lib}</b>${sous}</div>`;
+    for (let c = 1; c <= 5; c++) {
+      const k = n * 5 + c - 1, r = cases[k], nom = `C${c}N${n}`;
+      const robot = nom === ici ? ' robot-ici' : '';
+      if (!r || r === '.') {
+        const susp = etat.derniereIncoherence === nom;
+        g += `<div class="case vide${susp ? ' suspecte' : ''}${robot}">${susp ? 'vide ?' : 'Libre'}</div>`;
+      } else {
+        const i = idx(r), ia = etat.derniereReorg === nom;
+        g += `<div class="case${ia ? ' ia' : ''}${robot}" style="--c: var(--ref-${r})" title="${UNITE[i]} · ${nomPlace(nom)}"><span class="produit">${PRODUIT[i]}</span>` +
+          (ia ? `<span class="badge-ia">◀ rapproché par l'IA</span>` : `<span class="poids">${poids[k] ? nf1(poids[k]) + ' kg' : ''}</span>`) + '</div>';
+      }
+    }
+  }
+  $('rGrille').innerHTML = g;
+
+  // stock par produit
+  const lignes = REFS.map((r, i) => ({ r, i, s: stockDe(i), p: prevue(i) }));
+  lignes.sort((a, b) => ((a.s === 0) - (b.s === 0)) ? (b.s === 0) - (a.s === 0) : a.i - b.i);
+  const echelle = Math.max(4, ...lignes.map(l => Math.max(l.s, l.p || 0)));
+  $('rStock').innerHTML = lignes.map(l => {
+    const manque = etat.stock && l.p != null && l.s < l.p;
+    return `<div class="ligne${manque ? ' manque' : ''}" style="--c: var(--ref-${l.r})"><span class="nom"><i></i>${PRODUIT[l.i]}</span><div class="barres">` +
+      (l.s ? `<span class="stockb" style="width:${l.s / echelle * 100}%"></span>` : '') +
+      (l.p != null ? `<span class="prevu" style="left:${Math.min(99, l.p / echelle * 100)}%"></span>` : '') +
+      `</div><span class="nb"><b>${etat.stock ? l.s : '—'}</b> / ${l.p != null ? nf1(l.p).replace(',0', '') : '—'}</span></div>`;
+  }).join('');
+
+  // compteurs
+  if (etat.stock) {
+    let lourds = 0, enBas = 0;
+    for (let k = 0; k < 20; k++) if (cases[k] && cases[k] !== '.' && (poids[k] || 0) >= 15) { lourds++; if (Math.floor(k / 5) <= 1) enBas++; }
+    $('cLourds').textContent = `${enBas}/${lourds}`;
+    $('cLourds').parentElement.className = 'cpt ' + (enBas === lourds ? 'ok' : 'att');
+  }
+  if (etat.kpi) {
+    $('cReorg').textContent = nf0(etat.kpi.reorg);
+    $('cIncoh').textContent = nf0(etat.kpi.incoherences);
+    $('cptIncoh').className = 'cpt ' + (etat.kpi.incoherences ? 'att' : 'ok');
+  }
+  majRobotRail();
 }
 
-function majStock() {
-  const s = etat.stock; if (!s) return;
-  const occ = 20 - s.libres;
-  $('kOcc').innerHTML = `${occ}<small>/ 20</small>`;
-  $('kOccJ').style.width = (occ / 20 * 100) + '%';
-  $('kOccJ').style.background = occ >= 18 ? css('--alarme') : occ >= 15 ? css('--attente') : css('--info');
-  $('kOccT').textContent = `${s.libres} emplacement${s.libres > 1 ? 's' : ''} libre${s.libres > 1 ? 's' : ''}`;
-  dessinerRack(); majLegende();
+function majRobotRail() {
+  const p = etat.position, rob = $('rRobot');
+  const y = p ? Math.max(0, Math.min(3, p.y)) : 0;
+  rob.style.top = `${30 + (3 - y) * 82 + 17}px`; rob.style.bottom = 'auto';
+  rob.classList.toggle('defaut', !!(p && ['D1', 'D2'].includes(p.gemma)));
+  const charge = p && p.charge && p.charge !== '-' ? PRODUIT[idx(p.charge)] : null;
+  let txt = 'Robot transtockeur : en attente de N2';
+  if (p) {
+    const lieu = p.x < 0.5 ? (Math.round(p.y) === 0 ? "devant l'entrée" : `devant le quai ${Math.round(p.y)}`) : nomPlace(`C${Math.round(p.x)}N${Math.round(p.y)}`);
+    txt = `Robot transtockeur : ${lieu}${charge ? `, il porte du ${charge.toLowerCase()}` : ''}`;
+    if (!etat.missions || !etat.missions.en_cours) txt += ', en attente de mission';
+  }
+  $('rRobotPhrase').textContent = txt;
 }
 
-function majKpi() {
-  const k = etat.kpi; if (!k) return;
-  $('kLiv').textContent = nf0(k.livraisons);
-  const d = deltaHeure(etat.histKpi, 'livraisons');
-  $('kLivT').innerHTML = d == null ? `${k.missions} missions réalisées` : `<b class="monte">+${d}</b> sur la dernière heure`;
-  $('kPrep').innerHTML = k.livraisons ? `${nf1(k.tprep_moy)}<small>min</small>` : '—';
-  $('kDist').innerHTML = `${nf0(k.distance)}<small>u</small>`;
-  $('kDistT').textContent = k.missions ? `${nf1(k.distance / k.missions)} u par mission en moyenne` : 'aucune mission';
-  $('mIncoh').textContent = nf0(k.incoherences); $('mReorg').textContent = nf0(k.reorg);
-  const strat = { aucune: 'Sans optimisation', mm: 'Moyenne mobile', ia: 'Stratégie IA' }[k.strategie] || k.strategie;
-  $('puceStrat').textContent = strat;
-  $('puceStrat').className = 'puce ' + (k.strategie === 'ia' ? 'ia' : 'neutre');
-  $('kPrepT').textContent = `moyenne commande → quai · ${strat.toLowerCase()}`;
-  document.querySelectorAll('#segStrat button').forEach(b => b.classList.toggle('on', b.dataset.s === k.strategie));
-  pousser(spark.liv, k.livraisons); pousser(spark.prep, k.tprep_moy); pousser(spark.dist, k.distance);
-  majTabStrat();
-}
-
+// =====================================================================
+// Panneau Robot transtockeur
+// =====================================================================
 const MODES = {
-  A6: ['Prise d\'origine', 'attente'], A1: ['Arrêt', 'attente'], F1: ['Production normale', 'ok'],
-  F4: ['Marche manuelle des axes', 'info'], F5: ['Inventaire', 'info'], D1: ['Arrêt d\'urgence', 'alarme'], D2: ['Défaut d\'axe', 'alarme']
+  A6: ["Prise d'origine", 'attente'], A1: ['Arrêt', 'attente'], F1: ['Production normale', 'ok'],
+  F4: ['Pilotage manuel', 'info'], F5: ['Inventaire', 'info'], D1: ["Arrêt d'urgence", 'ko'], D2: ['Défaut', 'ko']
 };
 const NOM_G1 = { 10: 'attente', 11: 'vers la source', 12: 'sortie fourche', 13: 'prise et contrôle', 14: 'rentrée fourche', 15: 'vers la destination', 16: 'sortie fourche', 17: 'dépose', 18: 'rentrée fourche', 19: 'fin de mission' };
-const TYPE = { stockage: ['attente', 'Stockage'], destockage: ['info', 'Déstockage'], reorg: ['ia', 'Réorg. IA'], inventaire: ['neutre', 'Inventaire'] };
 
-function majMissions() {
+function phraseMission(c) {
+  const i = idx(c.ref);
+  if (c.type === 'destockage') return [`Il apporte <b>1 ${UNITE[i] || 'colis'}</b> au <b>quai ${c.quai}</b>`, `Commande n° ${c.id} · prise ${nomPlace(c.src)}`];
+  if (c.type === 'stockage') return [`Il range <b>1 ${UNITE[i] || 'colis'}</b> arrivé à l'entrée`, `Colis n° ${c.id} · vers ${nomPlace(c.dst)}`];
+  if (c.type === 'reorg') return [`Il rapproche <b>${ARTICLE[i]}</b> des quais <span class="violet">(IA)</span>`, `De ${nomPlace(c.src)} vers ${nomPlace(c.dst)}, en période calme`];
+  return [`Il vérifie une case <b>(inventaire)</b>`, `Contrôle de ${nomPlace(c.src)}`];
+}
+
+function majRobot() {
   const m = etat.missions; if (!m) return;
-  const [nom, classe] = MODES[m.gemma] || [m.gemma, 'neutre'];
-  $('modeCode').textContent = m.gemma;
-  $('modeCode').style.color = css('--' + (classe === 'neutre' ? 'texte-2' : classe));
-  $('modeNom').textContent = nom;
-  $('modeDet').textContent = `GEMMA · Grafcet G3 étape ${m.g3}`;
-  const g1 = m.g1 || 10;
-  $('g1Titre').textContent = `Grafcet G1 · étape ${g1} · ${NOM_G1[g1] || ''}`;
-  $('g1Barre').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${10 + i < g1 ? 'fait' : 10 + i === g1 ? 'encours' : ''}"></i>`).join('');
+  const [nom, cl] = MODES[m.gemma] || [m.gemma, ''];
+  $('robotMode').className = 'mode ' + cl; $('robotMode').textContent = nom;
   const c = m.en_cours;
+  const g1 = m.g1 || 10;
   if (c) {
-    const [cl, lib] = TYPE[c.type] || ['neutre', c.type];
-    const detail = c.type === 'destockage' ? `commande #${c.id}` : c.type === 'stockage' ? `colis n°${c.id}` : c.type === 'reorg' ? 'rapprochement des quais' : 'contrôle de présence';
-    $('missionCours').innerHTML = `<div class="mission"><div class="haut"><span class="puce ${cl}">${lib}</span>${c.ref && c.ref !== '?' ? pastille(c.ref) : ''}<span style="font-size:12.5px;color:var(--texte-2)">${NOMS[REFS.indexOf(c.ref)] || ''} · ${detail}</span></div>
-      <div class="trajet">${nomCase(c.src)} <span class="fl">→</span> ${nomCase(c.dst)}</div></div>`;
-  } else $('missionCours').innerHTML = '<div class="vide">Aucune mission en cours</div>';
-  $('fileTitre').textContent = `File de missions · ${m.nb}`;
-  $('fileMissions').innerHTML = (m.file || []).slice(0, 5).map((f, i) => {
-    const [cl, lib] = TYPE[f.type] || ['neutre', f.type];
-    const age = etat.dernierTs && f.tc ? `${Math.max(0, etat.dernierTs - f.tc)} min` : '—';
-    return `<div class="file-ligne"><span class="rang">${i + 1}</span><span class="puce ${cl}">${lib}</span><span class="tr">${f.ref && f.ref !== '?' ? pastille(f.ref) : ''} ${nomCase(f.src)} → ${nomCase(f.dst)}</span><span class="age">${age}</span></div>`;
-  }).join('') || '<div class="vide">File vide</div>';
-  majRobot();
+    const [phr, det] = phraseMission(c);
+    const age = etat.dernierTs && c.tc ? Math.max(0, etat.dernierTs - c.tc) : null;
+    $('robotPhrase').innerHTML = phr;
+    $('robotDetail').textContent = det + (age != null ? ` · depuis ${age} min` : '');
+  } else {
+    $('robotPhrase').innerHTML = { D1: "Arrêté : <b>arrêt d'urgence</b>", D2: 'Arrêté : <b>défaut</b>', A6: "Il fait sa <b>prise d'origine</b>" }[m.gemma] || 'Il <b>attend une mission</b>';
+    $('robotDetail').textContent = m.nb ? `${pluriel(m.nb, 'mission')} en file` : 'Aucune mission en file';
+  }
+  const pas = g1 >= 19 ? 4 : g1 >= 16 ? 3 : g1 >= 14 ? 2 : g1 >= 12 ? 1 : g1 >= 11 ? 0 : -1;
+  $('robotEtapes').innerHTML = ['Aller chercher', 'Prendre le colis', 'Apporter', 'Déposer'].map((e, k) =>
+    `<div class="e ${c ? (k < pas ? 'fait' : k === pas ? 'encours' : '') : ''}"><i>${c && k < pas ? '✓' : k + 1}</i>${e}</div>`).join('');
+  $('robotGrafcet').textContent = `Grafcet G1 : étape ${g1} « ${NOM_G1[g1] || ''} » · G3 : étape ${m.g3} · GEMMA ${m.gemma}`;
+  const f = m.file || [];
+  $('robotNb').textContent = `(${m.nb || 0})`;
+  $('robotFile').innerHTML = f.slice(0, 5).map(x => {
+    const i = idx(x.ref);
+    const age = etat.dernierTs && x.tc ? Math.max(0, etat.dernierTs - x.tc) : null;
+    if (x.type === 'destockage') {
+      const rupt = etat.stock && stockDe(i) === 0;
+      return `<li><span class="tag livrer">Livrer</span><span>1 ${UNITE[i] || 'colis'} au quai ${x.quai}</span>` +
+        (rupt ? `<small class="rouge">bloquée : plus ${DU[i]} en stock</small>` : `<small>commande n° ${x.id}${age != null ? ' · attend depuis ' + age + ' min' : ''}</small>`) + '</li>';
+    }
+    if (x.type === 'stockage') return `<li><span class="tag ranger">Ranger</span><span>1 ${UNITE[i] || 'colis'} arrivé à l'entrée</span><small>${age != null ? 'attend depuis ' + age + ' min' : 'colis n° ' + x.id}</small></li>`;
+    if (x.type === 'reorg') return `<li><span class="tag ia">IA</span><span>Rapprocher ${ARTICLE[i]} des quais</span><small>quand le robot sera libre</small></li>`;
+    return `<li><span class="tag verif">Vérifier</span><span>la case ${nomPlace(x.src)}</span><small>inventaire</small></li>`;
+  }).join('') || '<li class="vide">Rien à faire pour l\'instant</li>';
 }
 
-function majQuais() {
-  const q = etat.quais; if (!q) return;
-  const lib = { libre: 'Libre', attente: 'En attente', livre: 'Chargement', retard: 'Retard' };
-  $('quais').innerHTML = q.quais.map((x, i) =>
-    `<div class="quai ${x.etat === 'libre' ? '' : x.etat}"><div class="n">QUAI ${i + 1}</div><div class="e" ${x.etat === 'libre' ? 'style="color:var(--texte-2)"' : ''}>${lib[x.etat] || x.etat}</div><div class="c">${x.attente ? x.attente + ' colis attendu' + (x.attente > 1 ? 's' : '') : '—'}</div></div>`).join('');
-  dessinerRack();
-  majNoteDemande();
-  majDonnees();
-}
+// =====================================================================
+// Panneau Réception
+// =====================================================================
+const MODES_N1 = { F1: ['En marche', 'ok'], A1: ["À l'arrêt", ''], A2: ['Arrêt en fin de cycle', 'attente'], D1: ["Arrêt d'urgence", 'ko'], D2: ['Capteur en panne', 'ko'] };
 
-const GRAVITE = { AU: 'alarme', AXE: 'alarme', REJET: 'alarme', CAPTEUR: 'alarme', RETARD: 'alarme', INCOHERENCE: 'attente', STOCK: 'attente', RUPTURE: 'attente', FILE: 'attente', RECONNEXION: 'attente' };
-function majAlarmes() {
-  const a = etat.alarmes;
-  if (!a.length) return;
-  $('alarmes').innerHTML = a.slice(0, 4).map(x => {
-    const g = GRAVITE[x.type] || 'neutre';
-    const col = g === 'neutre' ? 'var(--texte-3)' : `var(--${g})`;
-    return `<div class="alarme"><span class="pt" style="background:${col}"></span><div class="msg">${echap(x.type.charAt(0) + x.type.slice(1).toLowerCase())}<small>${echap(x.poste)} · ${echap(x.msg)}</small></div><span class="h">${heureDe(x.t)}</span></div>`;
+function majReception() {
+  const t = etat.tri;
+  if (t) {
+    const [nom, cl] = MODES_N1[t.gemma] || [t.gemma, ''];
+    $('recMode').className = 'mode ' + cl;
+    $('recMode').textContent = nom + (t.mode === 'capteurs' ? ' · capteurs' : '');
+    $('recRanges').textContent = nf0(t.stockage); $('recDirect').textContent = nf0(t.expedition);
+    $('recRefuses').textContent = nf0(t.rejet); $('recTapis').textContent = nf0(t.file);
+  }
+  if (!etat.colis.length) return;
+  $('recColis').innerHTML = etat.colis.slice(0, 5).map(c => {
+    const i = idx(c.ref);
+    const nom = i >= 0 ? PRODUIT[i] : 'Colis inconnu';
+    let badge, raison = '';
+    if (c.dest === 'stockage') badge = '<span class="dest ok">Rangé</span>';
+    else if (c.dest === 'expedition') { badge = '<span class="dest direct">Direct au quai</span>'; raison = 'rayonnage plein'; }
+    else {
+      badge = '<span class="dest ko">Refusé</span>';
+      raison = c.motif === 'poids incoherent' && i >= 0 ? `refusé : devrait peser ${nf1(POIDS_CATALOGUE[i])} kg` : `refusé : ${MOTIF[c.motif] || c.motif}`;
+    }
+    return `<div class="colis${c.dest === 'rejet' ? ' refuse' : ''}"><span class="pt" style="--c: ${i >= 0 ? 'var(--ref-' + c.ref + ')' : 'var(--texte-3)'}"></span>` +
+      `<span class="nom">${nom} · ${nf1(c.poids)} kg${raison ? `<small${c.dest === 'expedition' ? ' style="color:var(--texte-3)"' : ''}>${raison}</small>` : ''}</span>${badge}<span class="h">${heureDe(c.t)}</span></div>`;
   }).join('');
-  const actives = a.filter(x => GRAVITE[x.type] === 'alarme' && etat.dernierTs - x.ts <= 30).length;
-  $('puceAlarmes').className = 'puce ' + (actives ? 'alarme' : 'neutre');
-  $('puceAlarmes').textContent = actives ? `${actives} récente${actives > 1 ? 's' : ''}` : `${a.length} au journal`;
 }
 
-// Erreur récente : chaque prévision horaire est comparée aux ventes réellement constatées
-// pendant les 4 h suivantes (lignes expedition/stats), sur les 24 dernières prévisions résolues.
+// =====================================================================
+// Panneau Ventes prévues (+ erreur récente)
+// =====================================================================
 const previsions = new Map();                     // ts -> { ia: [8], mm: [8] }
 function memoriserPrevision(m) {
   if (m.ts == null) return;
@@ -885,29 +976,74 @@ function erreurRecente() {
   return n ? { ia: eIa / (8 * n), mm: eMm / (8 * n), n } : null;
 }
 
-function majNoteDemande() {
+function majPrevisions() {
   const ia = etat.ia; if (!ia) return;
-  const promo = etat.quais && etat.quais.promo;
-  const src = ia.source === 'ia' ? '<span class="puce ia">IA</span> Modèle embarqué sur N3' : '<span class="puce neutre">MM</span> Modèle pas encore entraîné : N3 publie la moyenne mobile';
-  const e = erreurRecente();
-  const err = !e ? ' · erreur récente : en attente de 4 h de ventes réelles'
-    : ia.source === 'ia' ? ` · erreur récente (MAE, ${e.n} prévisions) : IA <b style="color:var(--texte)">±${nf2(e.ia)}</b>, moyenne mobile ±${nf2(e.mm)}`
-    : ` · erreur récente (MAE, ${e.n} prévisions) : <b style="color:var(--texte)">±${nf2(e.mm)}</b> colis / 4 h`;
-  $('noteDemande').innerHTML = `${src}${promo ? ` · promotion en cours sur <b style="color:var(--texte)">${echap(promo)}</b>` : ''} · prévision de ${heureDe(ia.t)}${err}`;
-}
-
-function majIa() {
-  const ia = etat.ia; if (!ia) return;
+  const parIa = ia.source === 'ia';
   gDemande.data.datasets[0].data = REFS.map(r => +ia[r] || 0);
   gDemande.data.datasets[1].data = (ia.mm || []).map(Number);
-  gDemande.data.datasets[0].label = ia.source === 'ia' ? 'Modèle IA' : 'Prévision publiée (MM)';
-  $('legIaTxt').textContent = ia.source === 'ia' ? 'Modèle IA' : 'Prévision publiée';
+  gDemande.data.datasets[0].label = parIa ? "Prévision de l'IA" : 'Prévision publiée';
   gDemande.update();
-  majNoteDemande();
+  $('legIa').textContent = parIa ? "Prévision de l'IA" : 'Prévision publiée (méthode simple)';
+  $('prevSource').className = 'mode ' + (parIa ? 'ia' : '');
+  $('prevSource').textContent = parIa ? 'IA embarquée sur N3' : 'Méthode simple';
+  const e = erreurRecente();
+  const promo = etat.quais && etat.quais.promo;
+  const lignes = [];
+  if (!parIa) lignes.push("Le modèle d'IA n'est pas encore installé sur N3 : ce sont les prévisions de la méthode simple.");
+  if (e && parIa) lignes.push(`<b class="violet">L'IA se trompe en moyenne de ${nf1(e.ia)} colis</b>, la méthode simple de ${nf1(e.mm)} (sur les ${e.n} dernières prévisions).`);
+  else if (e) lignes.push(`Erreur moyenne récente : ${nf1(e.mm)} colis (sur les ${e.n} dernières prévisions).`);
+  else lignes.push("L'erreur récente s'affichera quand 4 h de ventes réelles auront été observées.");
+  if (promo && idx(promo) >= 0) lignes.push(`Le <b>${PRODUIT[idx(promo)]}</b> est en promotion : l'IA en tient compte et prévoit plus de ventes.`);
+  lignes.push(`Prévision calculée à ${heureDe(ia.t)}, recalculée chaque heure par N3.`);
+  $('prevExplic').innerHTML = lignes.map(l => `<div>${l}</div>`).join('');
 }
 
-// Présence en temps réel : un poste est « online » s'il a envoyé un message (en direct, pas un message
-// retenu) depuis moins de 90 s. Son Last Will « offline » le fait basculer immédiatement.
+// =====================================================================
+// Panneau « Ce qui s'est passé » (journal en phrases)
+// =====================================================================
+function versJournal(a) {                        // alarme MQTT -> ligne du journal
+  const poste = a.poste || '';
+  const m = a.msg || '';
+  switch (a.type) {
+    case 'AU': return ['rouge', '!', "Arrêt d'urgence", `Bouton d'arrêt d'urgence appuyé · ${poste}`];
+    case 'AXE': return ['rouge', '!', 'Défaut du robot', `${m} · ${poste}`];
+    case 'REJET': return ['rouge', '!', 'Colis refusé', `Motif : ${MOTIF[m] || m} · ${poste}`];
+    case 'CAPTEUR': return ['rouge', '!', 'Capteur en panne', `${m} · ${poste}`];
+    case 'RETARD': return ['rouge', '!', 'Commande en retard', `${m} · ${poste}`];
+    case 'RUPTURE': return ['rouge', '!', 'Commande abandonnée (rupture)', `${m} · ${poste}`];
+    case 'INCOHERENCE': {
+      const c = /Case (C\d)(N\d) reputee pleine \((\w)\)/.exec(m);
+      return ['orange', '?', 'Case vide inattendue', c ? `${nomPlace(c[1] + c[2])} devait contenir ${DU[idx(c[3])]} · ${poste}` : `${m} · ${poste}`];
+    }
+    case 'STOCK': return ['orange', '!', 'Rayonnage plein', `Les colis attendent à l'entrée · ${poste}`];
+    case 'FILE': return ['orange', '!', 'File de missions pleine', `${m} · ${poste}`];
+    case 'RECONNEXION': { const s = /apres (\d+) s/.exec(m); return ['gris', '↻', 'Connexion rétablie', `${poste} a été coupé${s ? ' ' + s[1] + ' s' : ''}, commandes gardées par le broker`]; }
+    case 'REARMEMENT': return ['gris', '✓', 'Poste réarmé', `${m} · ${poste}`];
+    case 'INVENTAIRE': return ['gris', '✓', 'Inventaire terminé', poste];
+    default: return ['gris', '•', a.type.charAt(0) + a.type.slice(1).toLowerCase(), `${m} · ${poste}`];
+  }
+}
+
+function ajouterJournal(ligne) {
+  etat.journal.unshift(ligne); etat.journal = etat.journal.slice(0, 40);
+  majJournal();
+}
+
+function majJournal() {
+  const j = etat.journal;
+  if (!j.length) return;
+  $('evtListe').innerHTML = j.slice(0, 7).map(x =>
+    `<div class="evt ${x.cl}"><i>${x.ico}</i><div><b>${echap(x.titre)}</b><small>${echap(x.detail)}</small></div><span>${heureDe(x.t)}</span></div>`).join('');
+  const recentes = j.filter(x => x.cl === 'rouge' && etat.dernierTs - x.ts <= 60).length;
+  $('evtMode').className = 'mode ' + (recentes ? 'ko' : 'ok');
+  $('evtMode').textContent = recentes ? `${pluriel(recentes, 'alerte')} (1 h)` : 'Tout va bien';
+}
+
+// =====================================================================
+// En-tête : présence des postes et horloge
+// =====================================================================
+// Un poste est « en ligne » s'il a envoyé un message (en direct, pas un message retenu)
+// depuis moins de 90 s. Son Last Will « offline » le fait basculer immédiatement.
 const DELAI_SILENCE_MS = 90000;
 const vu = { n1: 0, n2: 0, n3: 0 };
 const POSTE_DU_TOPIC = t => /^n([123])\//.exec(t) ? 'n' + t[1] :
@@ -918,8 +1054,8 @@ function presence() {
     const avant = etat.postes[p];
     if (vu[p]) etat.postes[p] = maintenant - vu[p] < DELAI_SILENCE_MS ? 'online' : 'offline';
     const age = vu[p] ? Math.round((maintenant - vu[p]) / 1000) : null;
-    $('stat' + p.toUpperCase()).parentElement.title = age == null ? `${p}/etat · aucun message en direct` : `${p}/etat · dernier message il y a ${age} s`;
-    if (etat.postes[p] !== avant) majPostes();
+    $('poste' + p.toUpperCase()).title = age == null ? 'aucun message en direct' : `dernier message il y a ${age} s`;
+    if (etat.postes[p] !== avant) { majPostes(); majResume(); }
   }
 }
 setInterval(presence, 2000);
@@ -927,17 +1063,17 @@ setInterval(presence, 2000);
 function majPostes() {
   for (const p of ['n1', 'n2', 'n3']) {
     const v = etat.postes[p];
-    $('led' + p.toUpperCase()).className = 'led ' + (v === 'online' ? 'ok' : v === 'offline' ? 'off' : 'inconnu');
-    const st = $('stat' + p.toUpperCase());
-    st.className = 'statut ' + (v === 'online' || v === 'offline' ? v : 'inconnu');
-    st.textContent = v === 'online' || v === 'offline' ? v : '—';
+    $('led' + p.toUpperCase()).className = 'led ' + (v === 'online' ? 'ok' : v === 'offline' ? 'off' : '');
+    $('poste' + p.toUpperCase()).className = 'poste ' + (v || '');
+    $('stat' + p.toUpperCase()).textContent = v === 'online' ? 'en ligne' : v === 'offline' ? 'hors ligne' : 'en attente…';
   }
 }
 
 function majHorloge(msg) {
   if (msg && msg.t && msg.ts != null && (etat.dernierTs == null || msg.ts >= etat.dernierTs)) {
     etat.dernierTs = msg.ts; etat.dernierT = msg.t;
-    $('horloge').textContent = msg.t;
+    const [j, h] = msg.t.split(' ');
+    $('horloge').textContent = `${JOURS[j] || j} ${h || ''}`;
   }
 }
 
@@ -981,13 +1117,28 @@ function construireEchantillons() {
 function majDonnees() {
   const n = construireEchantillons().length;
   $('nEch').textContent = n.toLocaleString('fr-FR');
-  $('nHeures').textContent = `${echantillonsImportes ? 'CSV importé' : stats.size + ' h simulées'}`;
+  $('nHeures').textContent = echantillonsImportes ? 'CSV importé' : `${stats.size} h simulées`;
   $('barEch').style.width = Math.min(100, n / 50) + '%';
-  $('resteEch').textContent = n >= 5000 ? 'Objectif atteint' : `il manque ${Math.ceil((5000 - n) / 8)} h simulées (≈ ${Math.ceil((5000 - n) / 8 / 30)} min en mode collecte sur un PC lent)`;
+  $('barEch').style.background = n >= 5000 ? css('--ok') : css('--info');
+  $('resteEch').textContent = n >= 5000 ? 'Objectif atteint' : `il manque ${(5000 - n).toLocaleString('fr-FR')} exemples (≈ ${Math.ceil((5000 - n) / 8)} h simulées)`;
+  $('decA').textContent = n ? Math.floor(n * .7).toLocaleString('fr-FR') : '—';
+  $('decV').textContent = n ? (Math.floor(n * .85) - Math.floor(n * .7)).toLocaleString('fr-FR') : '—';
+  $('decT').textContent = n ? (n - Math.floor(n * .85)).toLocaleString('fr-FR') : '—';
   $('btnEntrainer').disabled = n < 200;
   const collecte = etat.quais && etat.quais.gemma === 'F2';
-  $('puceCollecte').className = 'puce ' + (collecte ? 'ia' : 'neutre');
-  $('puceCollecte').textContent = collecte ? 'Collecte en cours ×240' : (stats.size ? `${stats.size} h en mémoire` : 'Aucune donnée');
+  $('puceCollecte').className = 'mode ' + (collecte ? 'ia' : n >= 5000 ? 'ok' : '');
+  $('puceCollecte').textContent = collecte ? 'Collecte en cours ×240' : n >= 5000 ? 'Objectif atteint' : n ? 'En cours' : 'Aucune donnée';
+}
+
+function majResumeIa() {
+  const ev = stockLocal('tdb.eval');
+  const enService = etat.ia && etat.ia.source === 'ia';
+  $('iaEtat').className = 'etat-global ' + (enService ? 'ok' : 'attention');
+  $('iaEtat').textContent = enService ? 'Modèle en service' : etat.ia ? 'Modèle pas encore installé' : 'En attente de N3';
+  const gain = ev ? Math.round((1 - ev.totIa / ev.totMm) * 100) : null;
+  $('iaTexte').innerHTML = "L'IA prévoit combien de colis de chaque produit seront commandés dans les 4 prochaines heures." +
+    (enService ? ' Elle tourne directement sur N3' : '') +
+    (gain != null ? `${enService ? ' et' : ' Elle'} <b>se trompe ${gain} % de moins</b> que la méthode simple.` : enService ? '.' : '');
 }
 
 function ajouterStats(r) {
@@ -995,7 +1146,7 @@ function ajouterStats(r) {
   stats.set(r.ts, r);
   if (stats.size % 5 === 0 || stats.size < 5) stockLocal('tdb.stats', [...stats.values()]);
   majDonnees();
-  majNoteDemande();
+  majPrevisions();
 }
 
 const enTeteCsv = ['ts', 'jour', 'heure', 'ref', ...NOMS_ENTREES, 'mm_24h', 'cible_4h'].join(',');
@@ -1006,7 +1157,7 @@ $('btnExport').onclick = () => {
   const blob = new Blob([enTeteCsv + '\n' + lignes.join('\n') + '\n'], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'donnees_entrepot.csv'; a.click();
-  toast(`${e.length} échantillons exportés dans donnees_entrepot.csv`);
+  toast(`${e.length} exemples exportés dans donnees_entrepot.csv`);
 };
 $('btnImport').onclick = () => $('fichierCsv').click();
 $('fichierCsv').onchange = async ev => {
@@ -1017,7 +1168,7 @@ $('fichierCsv').onchange = async ev => {
     const c = l.split(',');
     return { ts: +c[0], jour: +c[1], heure: +c[2], ref: c[3], x: c.slice(4, 4 + N_ENTREES).map(Number), mm: +c[4 + N_ENTREES], y: +c[5 + N_ENTREES] };
   });
-  majDonnees(); toast(`${echantillonsImportes.length} échantillons importés`);
+  majDonnees(); toast(`${echantillonsImportes.length} exemples importés`);
 };
 $('btnEffacer').onclick = () => {
   if (!confirm('Effacer les données collectées dans ce navigateur ?')) return;
@@ -1027,15 +1178,27 @@ $('btnEffacer').onclick = () => {
 // =====================================================================
 // Entraînement TensorFlow.js et export de modele.h
 // =====================================================================
+function afficherEvaluation(ev) {
+  if (!ev) return;
+  const max = Math.max(...ev.lignes.map(l => l.mm), ev.totMm);
+  const barre = (lib, a, b, total) => {
+    const g = a ? Math.round((1 - b / a) * 100) : 0;
+    return `<div class="comp${total ? ' total' : ''}"><span>${lib}</span><div><i class="mm" style="width:${a / max * 100}%"></i><i class="iab" style="width:${b / max * 100}%"></i></div>` +
+      `<b${g < 0 ? ' style="color:var(--alarme)"' : ''}>${g >= 0 ? '−' : '+'}${Math.abs(g)} %</b></div>`;
+  };
+  $('compMae').innerHTML = ev.lignes.map(l => barre(PRODUIT[idx(l.r)], l.mm, l.ia)).join('') + barre('Tous', ev.totMm, ev.totIa, true);
+  $('legMae').innerHTML = `<span><i style="background:#4a5878"></i>méthode simple : ${nf2(ev.totMm)}</span><span><i style="background:var(--ia)"></i>IA : ${nf2(ev.totIa)}</span>`;
+  majResumeIa();
+}
+
 let modeleH = null;
 $('btnEntrainer').onclick = async () => {
   const E = construireEchantillons();
   if (E.length < 200) return;
   $('btnEntrainer').disabled = true;
-  $('puceModele').className = 'puce attente'; $('puceModele').textContent = 'Entraînement…';
+  $('puceModele').className = 'mode attente'; $('puceModele').textContent = 'Entraînement…';
   const nA = Math.floor(E.length * .7), nV = Math.floor(E.length * .85);
   const A = E.slice(0, nA), Va = E.slice(nA, nV), T = E.slice(nV);
-  $('decA').textContent = `Apprentissage ${A.length}`; $('decV').textContent = `Validation ${Va.length}`; $('decT').textContent = `Test ${T.length}`;
 
   // normalisation (statistiques du seul jeu d'apprentissage)
   const moy = [...Array(N_ENTREES).keys()].map(i => A.reduce((s, e) => s + e.x[i], 0) / A.length);
@@ -1064,7 +1227,7 @@ $('btnEntrainer').onclick = async () => {
         if (meilleure.poids) meilleure.poids.forEach(t => t.dispose());
         meilleure = { perte: l.val_loss, epoque: ep + 1, poids: modele.getWeights().map(t => t.clone()) };
       }
-      $('statutIa').textContent = `Époque ${ep + 1} / 100 · perte ${l.loss.toFixed(3)} · validation ${l.val_loss.toFixed(3)} (meilleure : époque ${meilleure.epoque})`;
+      $('statutIa').textContent = `Époque ${ep + 1} sur 100 · meilleure version : époque ${meilleure.epoque}`;
     } }
   });
   modele.setWeights(meilleure.poids);
@@ -1078,13 +1241,11 @@ $('btnEntrainer').onclick = async () => {
     maeMm[e.ref] = (maeMm[e.ref] || 0) + Math.abs(e.mm - e.y);
   });
   let totIa = 0, totMm = 0;
-  const lignes = REFS.filter(r => nb[r]).map(r => {
-    totIa += maeIa[r]; totMm += maeMm[r];
-    const a = maeMm[r] / nb[r], b = maeIa[r] / nb[r], g = a ? Math.round((1 - b / a) * 100) : 0;
-    return `<tr><td>${pastille(r)}<span style="margin-left:10px">${NOMS[REFS.indexOf(r)]}</span></td><td>${a.toFixed(2)}</td><td>${b.toFixed(2)}</td><td class="${g >= 0 ? 'gain' : ''}" ${g < 0 ? 'style="color:var(--alarme)"' : ''}>${g >= 0 ? '−' : '+'}${Math.abs(g)} %</td></tr>`;
-  });
-  const gT = Math.round((1 - totIa / totMm) * 100);
-  $('tabMae').innerHTML = lignes.join('') + `<tr class="total"><td>Toutes références</td><td>${(totMm / T.length).toFixed(2)}</td><td>${(totIa / T.length).toFixed(2)}</td><td class="gain">${gT >= 0 ? '−' : '+'}${Math.abs(gT)} %</td></tr>`;
+  REFS.forEach(r => { if (nb[r]) { totIa += maeIa[r]; totMm += maeMm[r]; } });
+  const ev = { lignes: REFS.filter(r => nb[r]).map(r => ({ r, mm: maeMm[r] / nb[r], ia: maeIa[r] / nb[r] })), totIa: totIa / T.length, totMm: totMm / T.length };
+  stockLocal('tdb.eval', ev);
+  afficherEvaluation(ev);
+  const gT = Math.round((1 - ev.totIa / ev.totMm) * 100);
 
   // export des poids au format de modele.h (annexe du sujet)
   const [W1, B1, W2, B2] = modele.getWeights().map(t => t.arraySync());
@@ -1095,7 +1256,7 @@ $('btnEntrainer').onclick = async () => {
 // Entrées : ${NOMS_ENTREES.join(', ')}
 // Généré par le tableau de bord le ${new Date().toLocaleString('fr-FR')}
 // Jeu : ${E.length} échantillons (apprentissage ${A.length}, validation ${Va.length}, test ${T.length})
-// MAE test : modèle ${(totIa / T.length).toFixed(3)} · moyenne mobile ${(totMm / T.length).toFixed(3)}
+// MAE test : modèle ${ev.totIa.toFixed(3)} · moyenne mobile ${ev.totMm.toFixed(3)}
 // Poids de l'époque ${meilleure.epoque} (meilleure perte de validation : ${meilleure.perte.toFixed(4)})
 // =====================================================================
 #pragma once
@@ -1128,8 +1289,8 @@ float predire(const float x[N_IN]) {
 `;
   $('codeH').value = modeleH;
   $('btnModeleH').disabled = false;
-  $('puceModele').className = 'puce ok'; $('puceModele').textContent = 'Entraîné';
-  $('statutIa').textContent = `Terminé (poids de l'époque ${meilleure.epoque}) · MAE test ${(totIa / T.length).toFixed(2)} contre ${(totMm / T.length).toFixed(2)} pour la moyenne mobile (${gT >= 0 ? '−' : '+'}${Math.abs(gT)} %)`;
+  $('puceModele').className = 'mode ok'; $('puceModele').textContent = 'Entraîné';
+  $('statutIa').textContent = `Terminé : l'IA se trompe en moyenne de ${nf2(ev.totIa)} colis, contre ${nf2(ev.totMm)} pour la méthode simple (${gT >= 0 ? '−' : '+'}${Math.abs(gT)} %). Version gardée : époque ${meilleure.epoque}.`;
   [xA, yA, xV, yV, xT].forEach(t => t.dispose());
   $('btnEntrainer').disabled = false;
 };
@@ -1140,22 +1301,24 @@ $('btnModeleH').onclick = () => {
 };
 
 // =====================================================================
-// Comparaison des stratégies (mesures mémorisées)
+// Mesure en direct des stratégies (indicateurs de N2 mémorisés)
 // =====================================================================
 let mesures = stockLocal('tdb.mesures') || {};
 function majTabStrat() {
-  const ordre = [['aucune', 'Sans optimisation'], ['mm', 'Moyenne mobile'], ['ia', 'Modèle IA']];
-  $('tabStrat').innerHTML = ordre.map(([s, lib]) => {
+  const ordre = [['aucune', 'Sans optimisation'], ['mm', 'Méthode simple'], ['ia', "Avec l'IA"]];
+  const active = etat.kpi && etat.kpi.strategie;
+  document.querySelectorAll('#segStrat [data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === active));
+  const lignes = ordre.filter(([s]) => mesures[s]).map(([s, lib]) => {
     const m = mesures[s];
-    const enCours = etat.kpi && etat.kpi.strategie === s;
-    return `<tr${s === 'ia' ? ' class="total"' : ''}><td>${s === 'ia' ? '<span class="puce ia">IA</span>&nbsp; ' : ''}${lib}${enCours ? ' <span class="puce info" style="margin-left:6px">active</span>' : ''}</td>
-      <td>${m ? nf0(m.distance) + ' u' : '—'}</td><td>${m && m.livraisons ? nf1(m.tprep_moy) + ' min' : '—'}</td><td>${m ? m.reorg : '—'}</td></tr>`;
-  }).join('');
+    return `<div class="te${s === 'ia' ? ' ia' : ''}"><span><b>${lib}</b><small>mesuré à ${heureDe(m.t)}${s === active ? ' · stratégie active' : ''}</small></span>` +
+      `<span>${nf0(m.livraisons)}</span><span>${nf0(m.distance)} cases</span><span>${m.livraisons ? nf1(m.tprep_moy) + ' min' : '—'}</span></div>`;
+  });
+  $('tabStrat').innerHTML = lignes.length ? '<div class="te-tete"><span></span><span>Commandes livrées</span><span>Distance du robot</span><span>Temps pour préparer</span></div>' + lignes.join('') : '';
   const a = mesures.aucune, i = mesures.ia;
-  if (a && i && a.distance && a.tprep_moy) {
-    const gd = (1 - i.distance / a.distance) * 100, gp = (1 - i.tprep_moy / a.tprep_moy) * 100;
-    $('noteStrat').innerHTML = `<span class="gain">${gd >= 0 ? '−' : '+'}${nf1(Math.abs(gd))} % de distance</span> et <span class="gain">${gp >= 0 ? '−' : '+'}${nf1(Math.abs(gp))} %</span> de temps de préparation par rapport à l'entrepôt sans optimisation.`;
-  }
+  if (a && i && a.tprep_moy && i.tprep_moy) {
+    const gp = Math.round((1 - i.tprep_moy / a.tprep_moy) * 100);
+    $('noteStrat').innerHTML = `Mesuré en direct : avec l'IA, chaque commande est prête <b class="vert">${gp} % plus vite</b> que sans optimisation.`;
+  } else $('noteStrat').textContent = '';
 }
 $('btnMesure').onclick = () => {
   if (!etat.kpi) return toast('Aucun indicateur reçu de N2 pour l\'instant', true);
@@ -1192,10 +1355,12 @@ $('formConnexion').onsubmit = ev => {
     $('ecranConnexion').classList.add('cache');
     $('btnCo').disabled = false; $('btnCo').textContent = 'Se connecter';
     $('cPass').value = '';
+    etat.connecte = true;
     etatConnexion('EMQX · connecté');
-    $('hoteCo').textContent = new URL(url).hostname.split('.')[0] + ' · ' + compte;
+    $('hoteCo').textContent = compte;
     $('avatar').textContent = compte.slice(0, 2).toUpperCase();
-    $('sousTitre').textContent = 'Supervision · ' + prefixe.split('/')[1];
+    $('sousTitre').textContent = 'Supervision en direct · groupe ' + (prefixe.split('/')[1] || '').toUpperCase();
+    $('resumeEtat').textContent = 'Connecté'; $('resumeTexte').textContent = 'En attente des messages des postes…';
     client.subscribe(prefixe + '#', { qos: 1 });
   });
   client.on('reconnect', () => etatConnexion('Reconnexion…', 'att'));
@@ -1218,7 +1383,7 @@ function publier(sousTopic, message) {
 }
 $('btnCollecte').onclick = () => publier('n3/cmd', 'collecte');
 $('btnNormal').onclick = () => publier('n3/cmd', 'normal');
-document.querySelectorAll('#segStrat button').forEach(b => b.onclick = () => publier('n2/cmd', 'strategie ' + b.dataset.s));
+document.querySelectorAll('#segStrat [data-s]').forEach(b => b.onclick = () => publier('n2/cmd', 'strategie ' + b.dataset.s));
 
 // =====================================================================
 // Aiguillage des messages reçus
@@ -1226,14 +1391,17 @@ document.querySelectorAll('#segStrat button').forEach(b => b.onclick = () => pub
 function empiler(hist, point) {                 // un poste qui redémarre repart à zéro : on vide l'historique
   if (hist.length && point.ts < hist[hist.length - 1].ts) hist.length = 0;
   hist.push(point);
+  if (hist.length > 300) hist.shift();
 }
+
+function toutRafraichir() { majIndicateurs(); majRayonnage(); majRobot(); majResume(); }
 
 function recevoir(t, texte, retenu) {
   const p = POSTE_DU_TOPIC(t);
   if (/^n[123]\/etat$/.test(t)) {
     etat.postes[p] = texte;
     vu[p] = texte === 'online' ? Date.now() : 0;      // retenu « online » : 90 s pour confirmer en direct
-    majPostes(); return;
+    majPostes(); majResume(); return;
   }
   if (p && !retenu) { vu[p] = Date.now(); if (etat.postes[p] !== 'online') { etat.postes[p] = 'online'; majPostes(); } }
   let m;
@@ -1242,31 +1410,39 @@ function recevoir(t, texte, retenu) {
   switch (t) {
     case 'tri/etat':
       etat.tri = m; empiler(etat.histTri, { ts: m.ts, total: m.total });
-      if (etat.histTri.length > 300) etat.histTri.shift();
-      majTri(); dessinerRack(); break;
+      majReception(); toutRafraichir(); break;
     case 'reception/colis':
-      etat.colis.unshift(m); etat.colis = etat.colis.slice(0, 20); majColis(); majTri(); break;
-    case 'stock/emplacements': etat.stock = m; majStock(); break;
-    case 'transtockeur/position': etat.position = m; majRobot(); break;
-    case 'transtockeur/missions': etat.missions = m; majMissions(); break;
+      etat.colis.unshift(m); etat.colis = etat.colis.slice(0, 20); majReception(); majIndicateurs(); majResume(); break;
+    case 'stock/emplacements': etat.stock = m; toutRafraichir(); majPrevisions(); break;
+    case 'transtockeur/position': etat.position = m; majRayonnage(); break;
+    case 'transtockeur/missions': etat.missions = m; toutRafraichir(); break;
+    case 'transtockeur/evenements':
+      if (m.type === 'termine' && m.mission && m.mission.type === 'reorg') {
+        etat.derniereReorg = m.mission.dst.replace('·', '');
+        const i = idx(m.mission.ref), de = /^C(\d)/.exec(m.mission.src || ''), vers = /^C(\d)/.exec(m.mission.dst || '');
+        ajouterJournal({ cl: 'violet', ico: '↔', titre: `L'IA a rapproché ${ARTICLE[i] || 'un produit'} des quais`, detail: de && vers ? `De la colonne ${de[1]} à la colonne ${vers[1]} · N2` : 'N2', t: m.t, ts: m.ts });
+        majRayonnage();
+      }
+      break;
     case 'stock/kpi':
       etat.kpi = m; empiler(etat.histKpi, { ts: m.ts, livraisons: m.livraisons });
-      if (etat.histKpi.length > 300) etat.histKpi.shift();
-      majKpi(); break;
-    case 'expedition/quais': etat.quais = m; majQuais(); break;
-    case 'ia/demande': etat.ia = m; memoriserPrevision(m); majIa(); break;
+      majIndicateurs(); majRayonnage(); majTabStrat(); break;
+    case 'expedition/quais': etat.quais = m; toutRafraichir(); majPrevisions(); majDonnees(); break;
+    case 'ia/demande': etat.ia = m; memoriserPrevision(m); majPrevisions(); majRayonnage(); majResume(); majResumeIa(); break;
     case 'expedition/stats': ajouterStats(m); break;
-    case 'alarmes':
-      etat.alarmes.unshift(m); etat.alarmes = etat.alarmes.slice(0, 50);
-      if (m.type === 'INCOHERENCE') { const c = /Case (C\dN\d)/.exec(m.msg); if (c) { etat.derniereIncoherence = c[1]; dessinerRack(); } }
-      majAlarmes(); break;
+    case 'alarmes': {
+      const [cl, ico, titre, detail] = versJournal(m);
+      if (m.type === 'INCOHERENCE') { const c = /Case (C\dN\d)/.exec(m.msg); if (c) etat.derniereIncoherence = c[1]; }
+      ajouterJournal({ cl, ico, titre, detail, t: m.t, ts: m.ts });
+      majRayonnage(); majResume(); break;
+    }
   }
 }
 
 // premier rendu (avant toute donnée)
-dessinerRack(); majLegende(); majDonnees(); majTabStrat();
-$('g1Barre').innerHTML = '<i></i>'.repeat(10);
-$('quais').innerHTML = [1, 2, 3].map(i => `<div class="quai"><div class="n">QUAI ${i}</div><div class="e" style="color:var(--texte-2)">—</div><div class="c">en attente de N3</div></div>`).join('');
+majRayonnage(); majDonnees(); majTabStrat(); majResumeIa();
+afficherEvaluation(stockLocal('tdb.eval'));
+$('robotEtapes').innerHTML = ['Aller chercher', 'Prendre le colis', 'Apporter', 'Déposer'].map((e, k) => `<div class="e"><i>${k + 1}</i>${e}</div>`).join('');
 </script>
 </body>
 </html>
