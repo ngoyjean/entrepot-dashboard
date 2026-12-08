@@ -203,7 +203,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .evt b { font-size: 14px; font-weight: 600; } .evt small { display: block; color: var(--texte-3); font-size: 12px; }
 .evt span { font-family: var(--mono); font-size: 12px; color: var(--texte-3); }
 .evt.rouge i { background: var(--alarme); color: #fff; } .evt.orange i { background: var(--attente); color: #1a1205; }
-.evt.violet i { background: var(--ia); color: #120d2b; } .evt.gris i { background: var(--panneau-2); color: var(--texte-2); }
+.evt.violet i { background: var(--ia); color: #120d2b; } .evt.vert i { background: var(--ok); color: #06180e; } .evt.gris i { background: var(--panneau-2); color: var(--texte-2); }
 
 /* page IA */
 .separateur { margin: 34px 0 16px; padding-top: 18px; border-top: 2px dashed var(--bordure-forte); color: var(--texte-3); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
@@ -508,15 +508,16 @@ button { font: inherit; color: inherit; }
     <div class="c-tete"><h2>4 · Ce que l'IA change dans l'entrepôt</h2><span class="aide2" style="margin:0">même scénario de 4 semaines, rejoué avec chaque stratégie (banc d'essai)</span></div>
     <div class="tab-effet">
       <div class="te-tete"><span></span><span>Commandes livrées</span><span>Commandes abandonnées (rupture)</span><span>Temps pour préparer</span></div>
-      <div class="te"><span><b>Sans optimisation</b><small>le fournisseur livre toujours les mêmes produits</small></span><span>645</span><span class="rouge">434</span><span>16,5 min</span></div>
-      <div class="te"><span><b>Méthode simple</b><small>réapprovisionne selon la moyenne des ventes</small></span><span>879 <em class="vert">+36 %</em></span><span>201 <em class="vert">−54 %</em></span><span>12,6 min <em class="vert">−23 %</em></span></div>
-      <div class="te ia"><span><b>Avec l'IA</b><small>réapprovisionne et range selon les prévisions</small></span><span>881 <em class="vert">+37 %</em></span><span>199 <em class="vert">−54 %</em></span><span><b>11,6 min</b> <em class="vert">−30 %</em></span></div>
+      <div class="te"><span><b>Sans optimisation</b><small>le fournisseur livre toujours les mêmes produits</small></span><span>707</span><span class="rouge">391</span><span>16,5 min</span></div>
+      <div class="te"><span><b>Méthode simple</b><small>réapprovisionne selon la moyenne des ventes</small></span><span>1 022 <em class="vert">+45 %</em></span><span>78 <em class="vert">−80 %</em></span><span>10,3 min <em class="vert">−38 %</em></span></div>
+      <div class="te ia"><span><b>Avec l'IA</b><small>réapprovisionne et range selon les prévisions</small></span><span>1 021 <em class="vert">+44 %</em></span><span>79 <em class="vert">−80 %</em></span><span><b>8,3 min</b> <em class="vert">−50 %</em></span></div>
     </div>
-    <div class="aide2">En clair : grâce à la prévision, l'entrepôt commande au fournisseur les produits qui vont manquer et rapproche des quais ceux qui vont être demandés. Il livre un tiers de commandes en plus, et chaque commande est prête 5 minutes plus tôt. Sur 5 scénarios différents : temps de préparation −28 % avec l'IA, −14 % avec la méthode simple.</div>
+    <div class="aide2">En clair : grâce à la prévision, l'entrepôt commande au fournisseur les produits qui vont manquer et rapproche des quais ceux qui vont être demandés. Il livre 44 % de commandes en plus, et chaque commande est prête 8 minutes plus tôt. Sur 5 scénarios différents : temps de préparation −46 % avec l'IA, −35 % avec la méthode simple.</div>
 
     <div class="s-titre" style="margin-top:22px">Mesure en direct sur l'entrepôt</div>
-    <div class="aide2">Choisis une stratégie, laisse tourner l'entrepôt, puis mémorise ses indicateurs pour les comparer.</div>
+    <div class="aide2">Remets le stock de départ, choisis une stratégie, laisse tourner l'entrepôt, puis mémorise ses indicateurs pour les comparer.</div>
     <div class="boutons" id="segStrat">
+      <button class="btn secondaire" id="btnStockInitial" title="Remet dans le rayonnage les 12 colis du départ (tous les produits). Le robot doit être à l'arrêt.">↺ Stock de départ</button>
       <button class="btn" data-s="aucune">Sans optimisation</button>
       <button class="btn" data-s="mm">Méthode simple</button>
       <button class="btn" data-s="ia">Avec l'IA</button>
@@ -1020,6 +1021,7 @@ function versJournal(a) {                        // alarme MQTT -> ligne du jour
     case 'RECONNEXION': { const s = /apres (\d+) s/.exec(m); return ['gris', '↻', 'Connexion rétablie', `${poste} a été coupé${s ? ' ' + s[1] + ' s' : ''}, commandes gardées par le broker`]; }
     case 'REARMEMENT': return ['gris', '✓', 'Poste réarmé', `${m} · ${poste}`];
     case 'INVENTAIRE': return ['gris', '✓', 'Inventaire terminé', poste];
+    case 'STOCK_INITIAL': return ['gris', '↺', 'Stock de départ remis', `Demandé par l'opérateur · ${poste}`];
     default: return ['gris', '•', a.type.charAt(0) + a.type.slice(1).toLowerCase(), `${m} · ${poste}`];
   }
 }
@@ -1069,8 +1071,15 @@ function majPostes() {
   }
 }
 
-function majHorloge(msg) {
-  if (msg && msg.t && msg.ts != null && (etat.dernierTs == null || msg.ts >= etat.dernierTs)) {
+// Horloge simulée : un message retenu ne sert qu'à l'affichage initial ; un message en direct
+// l'emporte toujours, y compris s'il recule de plus de 12 h (nouvelle semaine, postes redémarrés).
+function majHorloge(msg, retenu) {
+  if (!msg || !msg.t || msg.ts == null) return;
+  const d = etat.dernierTs;
+  const accepte = retenu ? !etat.horlogeDirecte && (d == null || msg.ts >= d)
+                         : !etat.horlogeDirecte || msg.ts >= d || msg.ts < d - 720;
+  if (accepte) {
+    if (!retenu) etat.horlogeDirecte = true;
     etat.dernierTs = msg.ts; etat.dernierT = msg.t;
     const [j, h] = msg.t.split(' ');
     $('horloge').textContent = `${JOURS[j] || j} ${h || ''}`;
@@ -1384,6 +1393,7 @@ function publier(sousTopic, message) {
 $('btnCollecte').onclick = () => publier('n3/cmd', 'collecte');
 $('btnNormal').onclick = () => publier('n3/cmd', 'normal');
 document.querySelectorAll('#segStrat [data-s]').forEach(b => b.onclick = () => publier('n2/cmd', 'strategie ' + b.dataset.s));
+$('btnStockInitial').onclick = () => publier('n2/cmd', 'stock initial');
 
 // =====================================================================
 // Aiguillage des messages reçus
@@ -1406,7 +1416,7 @@ function recevoir(t, texte, retenu) {
   if (p && !retenu) { vu[p] = Date.now(); if (etat.postes[p] !== 'online') { etat.postes[p] = 'online'; majPostes(); } }
   let m;
   try { m = JSON.parse(texte); } catch (e) { return; }
-  majHorloge(m);
+  majHorloge(m, retenu);
   switch (t) {
     case 'tri/etat':
       etat.tri = m; empiler(etat.histTri, { ts: m.ts, total: m.total });
@@ -1417,6 +1427,10 @@ function recevoir(t, texte, retenu) {
     case 'transtockeur/position': etat.position = m; majRayonnage(); break;
     case 'transtockeur/missions': etat.missions = m; toutRafraichir(); break;
     case 'transtockeur/evenements':
+      if (m.type === 'livre' && m.mission && !retenu) {
+        const i = idx(m.mission.ref);
+        ajouterJournal({ cl: 'vert', ico: '✓', titre: `Commande n° ${m.mission.id} livrée`, detail: `1 ${UNITE[i] || 'colis'} au quai ${m.mission.quai} · préparée en ${Math.round(m.tprep)} min · N2`, t: m.t, ts: m.ts });
+      }
       if (m.type === 'termine' && m.mission && m.mission.type === 'reorg') {
         etat.derniereReorg = m.mission.dst.replace('·', '');
         const i = idx(m.mission.ref), de = /^C(\d)/.exec(m.mission.src || ''), vers = /^C(\d)/.exec(m.mission.dst || '');
